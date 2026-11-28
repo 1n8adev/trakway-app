@@ -7,7 +7,10 @@ const { orderPlacedEmail, newOrderAdminEmail } = require('../../../utils/emailTe
 function sendOrderEmails(order, items, customer) {
   const jobs = [sendMail({ to: customer.email, ...orderPlacedEmail({ order, items, customerName: customer.name }) })];
   if (env.adminOrderEmails.length) {
-    jobs.push(sendMail({ to: env.adminOrderEmails.join(','), ...newOrderAdminEmail({ order, items, customer }) }));
+    // Reply-To the customer, so the team can answer about the order straight from the alert.
+    jobs.push(sendMail({
+      to: env.adminOrderEmails.join(','), replyTo: customer.email, ...newOrderAdminEmail({ order, items, customer }),
+    }));
   }
   Promise.allSettled(jobs).then((results) => results
     .filter((r) => r.status === 'rejected')

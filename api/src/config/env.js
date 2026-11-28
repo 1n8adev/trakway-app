@@ -34,6 +34,8 @@ module.exports = {
     pass: process.env.SMTP_PASS || '',
   },
   mailFrom: process.env.MAIL_FROM || process.env.SMTP_USER || 'Trakway <no-reply@localhost>',
+  // Where customer replies go (e.g. sales@ when sending from no-reply@). Empty = no Reply-To header.
+  mailReplyTo: (process.env.MAIL_REPLY_TO || '').trim(),
   // Cash on Delivery on the website. Off unless COD_ENABLED=true (online payment only).
   codEnabled: (process.env.COD_ENABLED || 'false').toLowerCase() === 'true',
   // Razorpay online payments. Needs RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET.
