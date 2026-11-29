@@ -34,6 +34,16 @@ module.exports = {
     pass: process.env.SMTP_PASS || '',
   },
   mailFrom: process.env.MAIL_FROM || process.env.SMTP_USER || 'Trakway <no-reply@localhost>',
+  // Branding / links used in email templates (utils/emailTemplates.js). Defaults = production values.
+  brand: {
+    siteUrl: (process.env.WEBSITE_URL || 'https://www.trakwaytechnologies.com').replace(/\/+$/, ''),
+    adminUrl: (process.env.ADMIN_URL || 'https://admin.trakwaytechnologies.com').replace(/\/+$/, ''),
+    logoUrl: process.env.MAIL_LOGO_URL || 'https://www.trakwaytechnologies.com/images/trakway-technologies.png',
+    whatsapp: process.env.SUPPORT_WHATSAPP || '+919790919242',
+    supportEmail: process.env.SUPPORT_EMAIL || 'sales@trakwaytechnologies.com',
+    address: process.env.COMPANY_ADDRESS
+      || 'No 14, Vanjipalayam Rd, near North RTO Ground, Kavilipalayam, Tiruppur, Tamil Nadu 641652',
+  },
   // Where customer replies go (e.g. sales@ when sending from no-reply@). Empty = no Reply-To header.
   mailReplyTo: (process.env.MAIL_REPLY_TO || '').trim(),
   // Cash on Delivery on the website. Off unless COD_ENABLED=true (online payment only).
@@ -50,6 +60,9 @@ module.exports = {
   },
   // Comma-separated addresses that get a copy of every new order. Empty = no admin email.
   adminOrderEmails: (process.env.ADMIN_ORDER_EMAIL || '').split(',').map((e) => e.trim()).filter(Boolean),
+  // Who gets an email for every "Book a service" request. Empty = same as ADMIN_ORDER_EMAIL.
+  adminBookingEmails: (process.env.ADMIN_BOOKING_EMAIL || process.env.ADMIN_ORDER_EMAIL || '')
+    .split(',').map((e) => e.trim()).filter(Boolean),
   // Comma-separated origins allowed to call the API from a browser,
   // e.g. "https://trakway.in,https://admin.trakway.in". Empty = allow all (development).
   // Seller details printed on tax invoices. The defaults are PLACEHOLDERS — set the real values in .env.

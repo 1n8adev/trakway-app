@@ -14,6 +14,8 @@ import { FormAlert } from '@/components/auth/fields';
 import AddressForm from '@/components/account/AddressForm';
 import BillingFields, { EMPTY_BILLING, billingToAddressInput, type BillingDraft, type BillingErrors } from './BillingFields';
 import { BookServiceIconGlyph } from '@/components/book-service/icons';
+import { useLocale } from 'next-intl';
+import PaymentProcessingOverlay, { leavePaymentPage } from './PaymentProcessingOverlay';
 
 const PLACEHOLDER_IMAGE = '/images/products/v5/v5.png';
 const NOTE_LIMIT = 500;
@@ -174,6 +176,7 @@ function TotalRow({ label, value, tone }: { label: ReactNode; value: string; ton
 
 export default function CheckoutView() {
   const router = useRouter();
+  const locale = useLocale();
   const session = useAuthSession();
 
   const [summary, setSummary] = useState<CheckoutSummary | null>(null);
@@ -322,9 +325,12 @@ export default function CheckoutView() {
         try {
           await verifyOrderPayment(order.order_no, result);
         } catch (verifyErr) {
-          router.replace(`${orderPage}?payment=unverified&message=${encodeURIComponent(errorMessage(verifyErr))}`);
+          leavePaymentPage(`/${locale}${orderPage}?payment=unverified&message=${encodeURIComponent(errorMessage(verifyErr))}`);
           return;
         }
+        // Paid: a full page load to the confirmation (also refreshes the emptied cart badge).
+        leavePaymentPage(`/${locale}/checkout/success?order=${encodeURIComponent(order.order_no)}`);
+        return;
       }
 
       // The backend emptied the cart; update the header badge.
@@ -430,6 +436,8 @@ export default function CheckoutView() {
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-12">
+      {/* Stays up through the redirect to the success / order page. */}
+      <PaymentProcessingOverlay show={payStage === 'verifying'} />
       <div className="space-y-6 lg:col-span-7">
         <Step number={1} title="Shipping address">
           <AddressPicker

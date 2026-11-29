@@ -5,6 +5,16 @@ import { staticPageMetadata } from '@/lib/seo';
 // <title>, description, canonical and Open Graph / Twitter share tags (lib/seo.ts).
 export const generateMetadata = staticPageMetadata('/contact', 'contact');
 
+// Offices shown under the email. Label/address text: Contact.<key>Label / <key>Address in messages/*.json.
+const OFFICES = [
+  {
+    key: 'tiruppur',
+    // The TRAKWAY TECHNOLOGIES Google Maps listing (share link).
+    mapUrl: 'https://maps.app.goo.gl/ZJxxRkKKF8pyVKEdA',
+    embedUrl: 'https://maps.google.com/maps?q=11.1125516,77.2956483&z=17&output=embed'
+  }
+] as const;
+
 export default function ContactPage() {
   const t = useTranslations('Contact');
 
@@ -40,6 +50,41 @@ export default function ContactPage() {
             </a>
 
             <p className="mt-4 text-sm font-semibold text-gray-700">{t('orFormText')}</p>
+
+            <div className="mt-10">
+              <h2 className="text-lg font-extrabold text-gray-900">{t('officesHeading')}</h2>
+              <ul className="mt-4 space-y-4">
+                {OFFICES.map((office) => (
+                  <li key={office.key} className="flex gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
+                    <svg
+                      className="mt-0.5 h-5 w-5 shrink-0 text-brand-600"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={1.8}
+                      aria-hidden="true"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-7-6.2-7-11.5a7 7 0 1 1 14 0C19 14.8 12 21 12 21Z" />
+                      <circle cx="12" cy="9.5" r="2.5" />
+                    </svg>
+                    <div>
+                      <p className="text-sm font-bold text-gray-900">{t(`${office.key}Label`)}</p>
+                      <address className="mt-1 text-sm not-italic leading-6 text-gray-600">
+                        {t(`${office.key}Address`)}
+                      </address>
+                      <a
+                        href={office.mapUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 inline-block text-sm font-semibold text-brand-600 hover:text-brand-700"
+                      >
+                        {t('directions')} →
+                      </a>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
 
           <div>
@@ -53,7 +98,7 @@ export default function ContactPage() {
 
       <section className="mx-auto max-w-7xl px-4 py-12">
         <iframe
-          src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d244.6881922182821!2d77.2954172729968!3d11.112552177360195!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3ba907d02a63e27f%3A0x9e584043f0898c22!2sHITECH%20SOLUTIONS%20-%20VLTD%20AIS140%20GPS%20FOR%20ALL%20RTO!5e0!3m2!1sen!2sin!4v1787969831154!5m2!1sen!2sin"
+          src={OFFICES[0].embedUrl}
           className="h-[400px] w-full rounded-2xl border-0"
           loading="lazy"
           referrerPolicy="no-referrer-when-downgrade"

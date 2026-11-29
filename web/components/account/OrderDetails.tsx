@@ -2,9 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import Image from 'next/image';
-import { Link, useRouter } from '@/i18n/navigation';
+import { Link } from '@/i18n/navigation';
 import { AuthApiError } from '@/lib/auth';
-import { refreshCart } from '@/lib/cart';
 import {
   cancelOrder,
   canCancelOrder,
@@ -21,6 +20,8 @@ import { openRazorpayCheckout, RazorpayCheckoutError } from '@/lib/razorpay';
 import { formatPrice } from '@/lib/format';
 import { FormAlert } from '@/components/auth/fields';
 import { BillingAddress, GstDetails } from '@/components/checkout/OrderBilling';
+import { useLocale } from 'next-intl';
+import PaymentProcessingOverlay, { leavePaymentPage } from '@/components/checkout/PaymentProcessingOverlay';
 import { OrderStatusBadge, PAYMENT_STATUS, formatOrderDateTime } from './orderUi';
 
 const PLACEHOLDER_IMAGE = '/images/products/v5/v5.png';
@@ -182,7 +183,7 @@ function CancelPanel({ order, onCancelled, onClose }: { order: Order; onCancelle
 }
 
 export default function OrderDetails({ orderNo }: { orderNo: string }) {
-  const router = useRouter();
+  const locale = useLocale();
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -209,8 +210,8 @@ export default function OrderDetails({ orderNo }: { orderNo: string }) {
       const result = await openRazorpayCheckout(options);
       setPayState('verifying');
       await verifyOrderPayment(order.order_no, result);
-      refreshCart().catch(() => {});
-      router.replace(`/checkout/success?order=${encodeURIComponent(order.order_no)}`);
+      // Full page load to the confirmation (also refreshes the emptied cart badge).
+      leavePaymentPage(`/${locale}/checkout/success?order=${encodeURIComponent(order.order_no)}`);
     } catch (err) {
       setPayState(null);
       if (err instanceof RazorpayCheckoutError) setPayError(err.reason === 'dismissed' ? RETURN_MESSAGES.cancelled : err.message);
@@ -272,6 +273,7 @@ export default function OrderDetails({ orderNo }: { orderNo: string }) {
 
   return (
     <div className="space-y-6">
+      <PaymentProcessingOverlay show={payState === 'verifying'} />
       {back}
 
       <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">

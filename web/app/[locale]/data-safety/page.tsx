@@ -203,7 +203,7 @@ export default async function DataSafetyPage() {
           <strong className="block text-gray-900">Trakway Technologies</strong>
           Email:{' '}
           <a href="mailto:privacy@yourdomain.com" className="text-brand-600 hover:underline">
-            info@trakwaytechnologies.com
+            sales@trakwaytechnologies.com
           </a>
           {/* <br />
           Phone: [Your Phone Number] */}

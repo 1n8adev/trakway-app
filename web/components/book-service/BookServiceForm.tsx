@@ -9,6 +9,14 @@ type FieldErrors = Partial<Record<keyof ServiceBookingInput, string>>;
 // The browser posts straight to the backend (CORS is open), so this must be public.
 const PUBLIC_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000').replace(/\/$/, '');
 
+// "YYYY-MM-DD" in India time, `years` from today. The API accepts today .. +1 year (India time).
+function indiaDate(years = 0): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  if (!years) return today;
+  const [y, m, d] = today.split('-');
+  return `${Number(y) + years}-${m}-${d === '29' && m === '02' ? '28' : d}`;
+}
+
 const FIELDS: (keyof ServiceBookingInput)[] = [
   'vehicle_type',
   'service',
@@ -185,7 +193,15 @@ export default function BookServiceForm({ options }: { options: ServiceBookingOp
             error={errors.preferred_date}
             icon={<BookServiceIconGlyph icon="calendar" className="h-5 w-5" />}
           >
-            <input {...fieldProps('preferred_date')} type="date" required className={fieldClass} />
+            <input
+              {...fieldProps('preferred_date')}
+              type="date"
+              required
+              min={indiaDate()}
+              max={indiaDate(1)}
+              suppressHydrationWarning
+              className={fieldClass}
+            />
           </FieldShell>
 
           <FieldShell
