@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatMenuModule } from '@angular/material/menu';
 import { AuthService } from '../core/services/auth.service';
+import { PermissionModule } from '../core/models/auth.model';
 
 type NavIcon =
   | 'products'
@@ -15,17 +16,20 @@ type NavIcon =
   | 'users'
   | 'coupons'
   | 'orders'
+  | 'devices'
   | 'vendors'
   | 'invoices'
   | 'suppliers'
   | 'supplier-products'
   | 'purchases'
   | 'stock'
-  | 'settings';
+  | 'settings'
+  | 'admins'
+  | 'roles';
 
 interface NavSection {
   heading: string;
-  items: { label: string; path: string; icon: NavIcon }[];
+  items: { label: string; path: string; icon: NavIcon; module: PermissionModule }[];
 }
 
 // Shell for every signed-in page: sidebar, floating top bar with the admin's menu, and logout.
@@ -44,59 +48,71 @@ export class AdminLayout implements OnInit {
     {
       heading: 'Catalog',
       items: [
-        { label: 'Products', path: '/products', icon: 'products' },
-         { label: 'Product Accessories', path: '/accessories', icon: 'accessories' },
-        { label: 'Categories', path: '/categories', icon: 'categories' },
-        { label: 'Attributes', path: '/attributes', icon: 'attributes' },
+        { label: 'Products', path: '/products', icon: 'products', module: 'products' },
+         { label: 'Product Accessories', path: '/accessories', icon: 'accessories', module: 'accessories' },
+        { label: 'Categories', path: '/categories', icon: 'categories', module: 'categories' },
+        { label: 'Attributes', path: '/attributes', icon: 'attributes', module: 'attributes' },
 
       ],
     },
     {
       heading: 'Sales',
       items: [
-        { label: 'Orders', path: '/orders', icon: 'orders' },
-        { label: 'Coupons', path: '/coupons', icon: 'coupons' },
+        { label: 'Orders', path: '/orders', icon: 'orders', module: 'orders' },
+        { label: 'Devices (IMEI)', path: '/devices', icon: 'devices', module: 'devices' },
+        { label: 'Coupons', path: '/coupons', icon: 'coupons', module: 'coupons' },
       ],
     },
     {
       heading: 'Vendors',
       items: [
-        { label: 'Vendors', path: '/vendors', icon: 'vendors' },
-        { label: 'Vendor Invoices', path: '/vendor-invoices', icon: 'invoices' },
+        { label: 'Vendors', path: '/vendors', icon: 'vendors', module: 'vendors' },
+        { label: 'Vendor Invoices', path: '/vendor-invoices', icon: 'invoices', module: 'vendor_invoices' },
       ],
     },
     {
       heading: 'Purchases',
       items: [
-        { label: 'Suppliers', path: '/suppliers', icon: 'suppliers' },
-        { label: 'Supplier Products', path: '/supplier-products', icon: 'supplier-products' },
-        { label: 'Purchases', path: '/purchases', icon: 'purchases' },
-        { label: 'Stock', path: '/stock', icon: 'stock' },
+        { label: 'Suppliers', path: '/suppliers', icon: 'suppliers', module: 'suppliers' },
+        { label: 'Supplier Products', path: '/supplier-products', icon: 'supplier-products', module: 'supplier_products' },
+        { label: 'Purchases', path: '/purchases', icon: 'purchases', module: 'purchases' },
+        { label: 'Stock', path: '/stock', icon: 'stock', module: 'stock' },
       ],
     },
     {
       heading: 'Service',
       items: [
-        { label: 'Service Bookings', path: '/service-bookings', icon: 'bookings' },
-        { label: 'Technicians', path: '/technicians', icon: 'technicians' },
+        { label: 'Service Bookings', path: '/service-bookings', icon: 'bookings', module: 'service_bookings' },
+        { label: 'Technicians', path: '/technicians', icon: 'technicians', module: 'technicians' },
       ],
     },
     {
       heading: 'Customers',
-      items: [{ label: 'Website Users', path: '/users', icon: 'users' }],
+      items: [{ label: 'Website Users', path: '/users', icon: 'users', module: 'users' }],
     },
     {
       heading: 'Content',
       items: [
-        { label: 'FAQs', path: '/faqs', icon: 'faqs' },
-        { label: 'Client Logos', path: '/client-logos', icon: 'clients' },
+        { label: 'FAQs', path: '/faqs', icon: 'faqs', module: 'faqs' },
+        { label: 'Client Logos', path: '/client-logos', icon: 'clients', module: 'client_logos' },
       ],
     },
     {
       heading: 'Settings',
-      items: [{ label: 'Invoice Settings', path: '/settings/invoice', icon: 'settings' }],
+      items: [
+        { label: 'Invoice Settings', path: '/settings/invoice', icon: 'settings', module: 'settings' },
+        { label: 'Admin Users', path: '/settings/admin-users', icon: 'admins', module: 'admin_users' },
+        { label: 'Roles & Permissions', path: '/settings/roles', icon: 'roles', module: 'roles' },
+      ],
     },
   ];
+
+  // Only the pages this admin's role can open (sections with none are hidden).
+  protected readonly visibleNav = computed(() =>
+    this.nav
+      .map((section) => ({ ...section, items: section.items.filter((item) => this.auth.can(item.module)) }))
+      .filter((section) => section.items.length),
+  );
 
   protected readonly initials = computed(() => {
     const name = this.auth.admin()?.name?.trim();

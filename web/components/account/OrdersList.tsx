@@ -23,7 +23,7 @@ function OrderRow({ order }: { order: OrderListItem }) {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-bold text-gray-900">{order.order_no}</span>
-            <OrderStatusBadge status={order.status} />
+            <OrderStatusBadge status={order.status} returnStatus={order.return_status} paymentStatus={order.payment_status} />
           </div>
           <span className="text-sm text-gray-500">Placed on {formatOrderDate(order.created_at)}</span>
         </div>

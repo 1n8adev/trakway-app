@@ -21,5 +21,6 @@ ordersRouter.get('/:orderNo/invoice', orderController.invoice);
 ordersRouter.post('/:orderNo/pay', orderController.pay);
 ordersRouter.post('/:orderNo/verify-payment', ...body, validate(orderValidation.verifyPayment), orderController.verifyPayment);
 ordersRouter.post('/:orderNo/cancel', ...body, validate(orderValidation.cancel), orderController.cancel);
+ordersRouter.post('/:orderNo/return', ...body, validate(orderValidation.returnRequest), orderController.requestReturn);
 
 module.exports = { checkoutRouter, ordersRouter };

@@ -4,7 +4,14 @@ import { Router } from '@angular/router';
 import { Observable, catchError, map, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api.model';
-import { AdminProfile, LoginRequest, LoginResponse } from '../models/auth.model';
+import {
+  AdminProfile,
+  ChangePasswordRequest,
+  LoginRequest,
+  LoginResponse,
+  PermissionAction,
+  PermissionModule,
+} from '../models/auth.model';
 import { TokenStorageService } from './token-storage.service';
 import { isTokenExpired } from '../utils/jwt';
 
@@ -35,8 +42,33 @@ export class AuthService {
       tap(({ token }) => {
         this.storage.set(token, remember);
         this.token.set(token);
+        this.admin.set(null); // load the new admin's role and permissions
       }),
     );
+  }
+
+  // Role permission check for showing menus, pages and buttons (the API enforces the same rules).
+  can(module: PermissionModule, action: PermissionAction = 'view'): boolean {
+    const admin = this.admin();
+    if (!admin) return false;
+    return admin.is_super || !!admin.permissions[module]?.includes(action);
+  }
+
+  // Own password change. The API signs out every other session and returns a fresh token for this one.
+  changePassword(body: ChangePasswordRequest): Observable<string> {
+    return this.http.put<ApiResponse<LoginResponse>>(`${this.baseUrl}/password`, body).pipe(
+      tap((res) => {
+        this.storage.set(res.data.token, this.storage.isRemembered());
+        this.token.set(res.data.token);
+      }),
+      map((res) => res.message),
+    );
+  }
+
+  // Reloads the profile (e.g. after a role change).
+  refreshProfile(): Observable<AdminProfile | null> {
+    this.admin.set(null);
+    return this.loadProfile();
   }
 
   // Loads the signed-in admin once; later calls reuse the cached profile.

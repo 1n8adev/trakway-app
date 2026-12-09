@@ -63,6 +63,8 @@ export type OrderItem = {
 };
 
 export type OrderStatus = 'pending_payment' | 'placed' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
+// requested -> received (device back with us) -> refunded; or rejected.
+export type ReturnStatus = 'requested' | 'received' | 'rejected' | 'refunded';
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded';
 
 // Online orders: the successful (or latest) Razorpay payment attempt.
@@ -114,6 +116,22 @@ export type Order = {
   bill_gstin: string | null;
   customer_note: string | null;
   cancel_reason: string | null;
+  return_status: ReturnStatus | null;
+  return_reason: string | null;
+  return_requested_at: string | null;
+  return_received_at: string | null;
+  return_reject_reason: string | null;
+  // Refund recorded by our team (bank transfer / UPI / cash / Razorpay).
+  refund_amount: number | null;
+  refund_method: string | null;
+  refund_reference: string | null;
+  refunded_on: string | null;
+  // Set by the API: what the customer can do now.
+  can_cancel?: boolean;
+  can_request_return?: boolean;
+  return_days?: number;
+  return_deadline?: string | null;
+  refund_due?: boolean;
   confirmed_at: string | null;
   shipped_at: string | null;
   delivered_at: string | null;
@@ -132,13 +150,23 @@ export type OrderListItem = {
   total: number;
   created_at: string;
   items_count: number;
+  return_status: ReturnStatus | null;
   first_item: { product_name: string; variant_label: string | null; image: string | null } | null;
 };
 
-// Customers can cancel online only until the order is confirmed.
-export function canCancelOrder(order: { status: OrderStatus }) {
-  return order.status === 'placed' || order.status === 'pending_payment';
+// Customers can cancel online until the order is shipped (the API's can_cancel wins when present).
+export function canCancelOrder(order: { status: OrderStatus; can_cancel?: boolean }) {
+  return order.can_cancel ?? ['pending_payment', 'placed', 'confirmed'].includes(order.status);
 }
+
+export const REFUND_METHOD_LABEL: Record<string, string> = {
+  bank_transfer: 'Bank transfer',
+  upi: 'UPI',
+  cash: 'Cash',
+  cheque: 'Cheque',
+  razorpay: 'Original payment method',
+  other: 'Other'
+};
 
 // An online order still waiting for its payment.
 export function canPayOrder(order: { status: OrderStatus; payment_method: string }) {
@@ -229,6 +257,12 @@ export function downloadInvoice(orderNo: string): Promise<void> {
 }
 
 // POST /api/orders/:orderNo/cancel — only while the order is still "placed".
+// Return request (within the return window after delivery).
+export async function requestReturn(orderNo: string, reason: string): Promise<Order> {
+  const raw = await authRequest<Order>('POST', `/api/orders/${encodeURIComponent(orderNo)}/return`, { reason: reason.trim() });
+  return toOrder(raw);
+}
+
 export async function cancelOrder(orderNo: string, reason?: string): Promise<Order> {
   const raw = await authRequest<Order>('POST', `/api/orders/${encodeURIComponent(orderNo)}/cancel`, {
     reason: reason?.trim() || undefined

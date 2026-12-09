@@ -1,3 +1,5 @@
+import { OrderDevice } from './device.model';
+
 // pending_payment = online (Razorpay) order not paid yet; it becomes placed when the payment is verified.
 export type OrderStatus = 'pending_payment' | 'placed' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded';
@@ -56,7 +58,14 @@ export interface OrderItem {
   final_price: number;
   quantity: number;
   line_total: number;
+  // GET /:id only: IMEIs saved for this line (at most `quantity`), and ones freed by a cancel / return.
+  devices?: OrderDevice[];
+  released_devices?: OrderDevice[];
 }
+
+// requested (customer or admin) -> received (device back, IMEIs freed) -> refunded; or rejected.
+export type ReturnStatus = 'requested' | 'received' | 'rejected' | 'refunded';
+export type RefundMethod = 'bank_transfer' | 'upi' | 'cash' | 'cheque' | 'razorpay' | 'other';
 
 export interface Order {
   id: number;
@@ -98,6 +107,28 @@ export interface Order {
   customer_note: string | null;
   admin_notes: string | null;
   cancel_reason: string | null;
+  return_status: ReturnStatus | null;
+  return_reason: string | null;
+  return_requested_by: 'customer' | 'admin' | null;
+  return_requested_at: string | null;
+  return_received_at: string | null;
+  return_rejected_at: string | null;
+  return_reject_reason: string | null;
+  // Manual refund record.
+  refund_amount: number | null;
+  refund_method: RefundMethod | null;
+  refund_reference: string | null;
+  refunded_on: string | null;
+  refund_note: string | null;
+  refund_recorded_at: string | null;
+  refund_recorded_by_name: string | null;
+  // Return window: customers can ask within return_days of delivery (until return_deadline, YYYY-MM-DD).
+  return_days: number;
+  return_deadline: string | null;
+  // Admin can start a return for a delivered order (no time limit).
+  can_start_return: boolean;
+  // Still marked paid while cancelled / returned: record the refund.
+  refund_due: boolean;
   confirmed_at: string | null;
   shipped_at: string | null;
   delivered_at: string | null;
@@ -113,6 +144,12 @@ export interface Order {
   payments?: OrderPayment[];
   // Cancelled + still paid online: the refund can be (re)started.
   can_refund?: boolean;
+  // IMEIs can be entered (confirmed / shipped / delivered orders).
+  can_edit_devices?: boolean;
+  // IMEIs can be removed (also on placed and cancelled orders, which can't get new ones).
+  can_remove_devices?: boolean;
+  // Units still without an IMEI (shipping is blocked until 0).
+  imeis_missing?: number;
   // Set when a cancel succeeded but the Razorpay refund failed.
   refund_error?: string;
 }
@@ -122,6 +159,8 @@ export interface OrderFilters {
   limit?: number;
   status?: OrderStatus;
   payment_status?: PaymentStatus;
+  return_status?: ReturnStatus;
+  refund_due?: boolean;
   search?: string;
   // YYYY-MM-DD, order date in India time.
   from?: string;
@@ -129,7 +168,43 @@ export interface OrderFilters {
   user_id?: number;
 }
 
-export type OrderSummary = Record<'all' | OrderStatus, number>;
+export type OrderSummary = Record<'all' | OrderStatus | 'return_requested' | 'refund_due', number>;
+
+export interface RefundPayload {
+  amount: number;
+  method: RefundMethod;
+  reference: string | null;
+  refunded_on: string;
+  note?: string | null;
+}
+
+export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = {
+  requested: 'Return requested',
+  received: 'Returned',
+  rejected: 'Return rejected',
+  refunded: 'Returned & refunded',
+};
+
+export const RETURN_STATUS_BADGE: Record<ReturnStatus, string> = {
+  requested: 'bg-amber-50 text-amber-700',
+  received: 'bg-violet-50 text-violet-700',
+  rejected: 'bg-gray-100 text-gray-600',
+  refunded: 'bg-sky-50 text-sky-700',
+};
+
+export const REFUND_METHOD_LABEL: Record<RefundMethod, string> = {
+  bank_transfer: 'Bank transfer',
+  upi: 'UPI',
+  cash: 'Cash',
+  cheque: 'Cheque',
+  razorpay: 'Razorpay',
+  other: 'Other',
+};
+
+// PUT /orders/:id/devices — the full IMEI list of each line sent.
+export interface OrderDevicesPayload {
+  items: { order_item_id: number; imeis: string[] }[];
+}
 
 export interface OrderStatusPayload {
   status: OrderStatus;

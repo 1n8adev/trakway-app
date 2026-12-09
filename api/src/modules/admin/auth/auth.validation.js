@@ -14,4 +14,12 @@ function login(body) {
   return errors;
 }
 
-module.exports = { login };
+// PUT /auth/password — { current_password, new_password } (strength checked in the service)
+function changePassword(body) {
+  const errors = {};
+  if (typeof body.current_password !== 'string' || !body.current_password) errors.current_password = 'Current password is required';
+  if (typeof body.new_password !== 'string' || !body.new_password) errors.new_password = 'New password is required';
+  return errors;
+}
+
+module.exports = { login, changePassword };

@@ -9,6 +9,11 @@ const { sendOrderEmails } = require('./order.emails');
 const cartService = require('../cart/cart.service');
 const addressRepository = require('../address/address.repository');
 const orderRepository = require('./order.repository');
+const deviceService = require('../../admin/device/device.service');
+const returnService = require('../../order-return/order-return.service');
+
+// Customers can cancel until the order is shipped.
+const CANCELLABLE = ['pending_payment', 'placed', 'confirmed'];
 
 const SHIPPING_FEE = 0; // free shipping across India
 
@@ -207,10 +212,13 @@ async function get(userId, idOrNo) {
     error_description: shown.error_description, refund_status: shown.refund_status, refund_amount: shown.refund_amount,
     refunded_at: shown.refunded_at,
   } : null;
-  return { ...rest, items, payment };
+  // can_cancel / can_request_return / return_deadline / refund_due drive the buttons on the order page.
+  const { can_start_return: _admin, ...returns } = returnService.returnInfo(order);
+  return { ...rest, items, payment, can_cancel: CANCELLABLE.includes(order.status), ...returns };
 }
 
-// Customers can cancel only before the order is confirmed. An online payment already made is refunded.
+// Customers can cancel until the order is shipped. A payment already made is refunded manually by the
+// admin (the order shows "refund due" until it's recorded).
 async function cancel(userId, orderNo, reason) {
   let order = await get(userId, orderNo);
   const why = reason || 'Cancelled by customer';
@@ -218,19 +226,20 @@ async function cancel(userId, orderNo, reason) {
     if (await paymentService.cancelUnpaid(order.id, why)) return get(userId, order.id);
     order = await get(userId, order.id); // paid meanwhile: cancel it like a placed order
   }
-  if (order.status !== 'placed' || !(await orderRepository.cancelPlaced(order.id, why))) {
-    throw ApiError.conflict('This order can no longer be cancelled online. Please contact support.');
+  if (!['placed', 'confirmed'].includes(order.status) || !(await orderRepository.cancelBeforeShipping(order.id, why))) {
+    throw ApiError.conflict(order.status === 'shipped'
+      ? 'This order has already been shipped, so it can no longer be cancelled. You can return it within 7 days of delivery.'
+      : 'This order can no longer be cancelled online. Please contact support.');
   }
-  if (order.payment_method === 'razorpay' && order.payment_status === 'paid') {
-    try {
-      await paymentService.refundOrder(order.id, why);
-    } catch (err) {
-      console.error(`Refund for ${order.order_no} failed:`, err.message);
-      const fresh = await get(userId, order.id);
-      return { ...fresh, refund_error: 'Your order is cancelled. The refund could not be started automatically; our team will process it shortly.' };
-    }
-  }
+  await deviceService.releaseForCancelledOrder(order.id); // frees any IMEIs saved on it
   return get(userId, order.id);
 }
 
-module.exports = { summary, place, pay, verifyPayment, list, get, cancel };
+// Return request from the customer, within RETURN_DAYS of delivery.
+async function requestReturn(userId, orderNo, reason) {
+  const order = await get(userId, orderNo);
+  await returnService.requestReturn(order, 'customer', reason);
+  return get(userId, order.id);
+}
+
+module.exports = { summary, place, pay, verifyPayment, list, get, cancel, requestReturn };

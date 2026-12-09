@@ -8,6 +8,9 @@ const ORDER_COLUMNS = `o.id, ${ORDER_NO} AS order_no, o.user_id, o.status, o.pay
   o.ship_city, o.ship_state, o.ship_pincode, o.billing_same_as_shipping, o.bill_name, o.bill_phone, o.bill_address_line1, o.bill_address_line2,
   o.bill_landmark, o.bill_city, o.bill_state, o.bill_pincode, o.bill_company_name, o.bill_gstin,
   o.customer_note, o.cancel_reason, o.paid_at,
+  o.return_status, o.return_reason, o.return_requested_by, o.return_requested_at, o.return_received_at,
+  o.return_rejected_at, o.return_reject_reason,
+  o.refund_amount, o.refund_method, o.refund_reference, o.refunded_on,
   o.confirmed_at, o.shipped_at, o.delivered_at, o.cancelled_at, o.created_at, o.updated_at`;
 
 // ---- coupons ----
@@ -66,7 +69,7 @@ async function addItems(orderId, items, client) {
 async function findByUser(userId, { limit, offset }) {
   const [list, count] = await Promise.all([
     db.query(
-      `SELECT o.id, ${ORDER_NO} AS order_no, o.status, o.payment_method, o.payment_status, o.total, o.created_at,
+      `SELECT o.id, ${ORDER_NO} AS order_no, o.status, o.payment_method, o.payment_status, o.return_status, o.total, o.created_at,
          (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS items_count,
          (SELECT JSON_BUILD_OBJECT('product_name', oi.product_name, 'variant_label', oi.variant_label, 'image', oi.image)
             FROM order_items oi WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) AS first_item
@@ -95,19 +98,19 @@ async function findItems(orderId) {
   return rows;
 }
 
-// Cancels only while still "placed". Returns false if the status changed meanwhile.
-// A paid online order keeps payment_status 'paid' until its refund is started.
-async function cancelPlaced(id, reason) {
+// Cancels only before shipping (placed or confirmed). Returns false if the status changed meanwhile.
+// A paid online order keeps payment_status 'paid' (= refund due) until the admin records the refund.
+async function cancelBeforeShipping(id, reason) {
   const { rowCount } = await db.query(
     `UPDATE orders SET status = 'cancelled',
        payment_status = CASE WHEN payment_status = 'paid' THEN 'paid' ELSE 'cancelled' END, cancel_reason = $2,
        cancelled_at = NOW(), updated_at = NOW()
-     WHERE id = $1 AND status = 'placed'`,
+     WHERE id = $1 AND status IN ('placed', 'confirmed')`,
     [id, reason],
   );
   return rowCount === 1;
 }
 
 module.exports = {
-  findCoupon, couponUsage, createOrder, addItems, findByUser, findById, findItems, cancelPlaced,
+  findCoupon, couponUsage, createOrder, addItems, findByUser, findById, findItems, cancelBeforeShipping,
 };

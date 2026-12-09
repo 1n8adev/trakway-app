@@ -28,6 +28,16 @@ export class TokenStorageService {
     }
   }
 
+  // True when the token is kept across browser restarts.
+  isRemembered(): boolean {
+    if (!this.isBrowser) return true;
+    try {
+      return localStorage.getItem(TOKEN_KEY) !== null;
+    } catch {
+      return true;
+    }
+  }
+
   clear(): void {
     if (!this.isBrowser) return;
     try {

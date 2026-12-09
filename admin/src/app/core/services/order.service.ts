@@ -3,7 +3,7 @@ import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse, PaginatedResponse } from '../models/api.model';
-import { Order, OrderFilters, OrderStatusPayload, OrderSummary } from '../models/order.model';
+import { Order, OrderDevicesPayload, OrderFilters, RefundPayload, OrderStatusPayload, OrderSummary } from '../models/order.model';
 
 // /api/admin/orders
 @Injectable({ providedIn: 'root' })
@@ -46,6 +46,30 @@ export class OrderService {
   // Full refund of a cancelled order that is still marked paid (retry after a failed refund).
   refund(id: number): Observable<ApiResponse<Order>> {
     return this.http.post<ApiResponse<Order>>(`${this.baseUrl}/${id}/refund`, {});
+  }
+
+  // Replaces the IMEIs of each listed line. Activated devices can't be removed (409).
+  saveDevices(id: number, payload: OrderDevicesPayload): Observable<ApiResponse<Order>> {
+    return this.http.put<ApiResponse<Order>>(`${this.baseUrl}/${id}/devices`, payload);
+  }
+
+  // Admin starts a return for a delivered order.
+  startReturn(id: number, reason: string): Observable<ApiResponse<Order>> {
+    return this.http.post<ApiResponse<Order>>(`${this.baseUrl}/${id}/return`, { reason });
+  }
+
+  // Device received back: the order's IMEIs are freed for other orders.
+  receiveReturn(id: number): Observable<ApiResponse<Order>> {
+    return this.http.patch<ApiResponse<Order>>(`${this.baseUrl}/${id}/return/receive`, {});
+  }
+
+  rejectReturn(id: number, reason: string): Observable<ApiResponse<Order>> {
+    return this.http.patch<ApiResponse<Order>>(`${this.baseUrl}/${id}/return/reject`, { reason });
+  }
+
+  // Manual refund (cancelled paid order, or received return).
+  recordRefund(id: number, payload: RefundPayload): Observable<ApiResponse<Order>> {
+    return this.http.post<ApiResponse<Order>>(`${this.baseUrl}/${id}/refund-record`, payload);
   }
 
   // null / "" clears the notes.

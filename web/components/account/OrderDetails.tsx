@@ -12,6 +12,8 @@ import {
   downloadInvoice,
   fetchOrder,
   payOrder,
+  REFUND_METHOD_LABEL,
+  requestReturn,
   verifyOrderPayment,
   type Order,
   type OrderStatus
@@ -70,15 +72,11 @@ function Timeline({ order }: { order: Order }) {
       <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700">
         <p className="font-bold">Order cancelled{order.cancelled_at && ` on ${formatOrderDateTime(order.cancelled_at)}`}</p>
         {order.cancel_reason && <p className="mt-1">Reason: {order.cancel_reason}</p>}
-        {order.payment_status === 'refunded' && (
-          <p className="mt-1">
-            Refund of {formatPrice(order.payment?.refund_amount ?? order.total)}{' '}
-            {order.payment?.refund_status === 'processed' ? 'has been processed' : 'has been started'} to your original
-            payment method. It usually reaches you in 5–7 working days.
-          </p>
-        )}
+        {order.payment_status === 'refunded' && <RefundDone order={order} />}
         {order.payment_status === 'paid' && (
-          <p className="mt-1">Your refund will be processed shortly to your original payment method.</p>
+          <p className="mt-1">
+            Refund of {formatPrice(order.total)} pending. Our team will send it to you and the details will appear here.
+          </p>
         )}
       </div>
     );
@@ -120,6 +118,177 @@ function Timeline({ order }: { order: Order }) {
   );
 }
 
+function formatDay(iso: string | null | undefined) {
+  if (!iso) return '';
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+// "Refund of ₹2,499 sent on 12 Dec 2026 by UPI · Ref 123…"
+function RefundDone({ order }: { order: Order }) {
+  if (order.refund_amount) {
+    return (
+      <p className="mt-1">
+        Refund of {formatPrice(order.refund_amount)} sent on {formatDay(order.refunded_on)}
+        {order.refund_method && ` by ${REFUND_METHOD_LABEL[order.refund_method] ?? order.refund_method}`}
+        {order.refund_reference && ` · Ref ${order.refund_reference}`}.
+      </p>
+    );
+  }
+  // Refunded through Razorpay.
+  return (
+    <p className="mt-1">
+      Refund of {formatPrice(order.payment?.refund_amount ?? order.total)}{' '}
+      {order.payment?.refund_status === 'processed' ? 'has been processed' : 'has been started'} to your original payment
+      method. It usually reaches you in 5–7 working days.
+    </p>
+  );
+}
+
+// Return status for a delivered order, and the "Return this order" form inside the return window.
+function ReturnCard({ order, onUpdated }: { order: Order; onUpdated: (o: Order) => void }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (order.status !== 'delivered') return null;
+
+  if (order.return_status) {
+    const steps = [
+      { label: 'Return requested', done: true },
+      { label: 'Device received', done: ['received', 'refunded'].includes(order.return_status) },
+      { label: 'Refunded', done: order.return_status === 'refunded' }
+    ];
+    const tone =
+      order.return_status === 'rejected' ? 'bg-gray-50 text-gray-700' : order.return_status === 'refunded' ? 'bg-sky-50 text-sky-800' : 'bg-amber-50 text-amber-800';
+    return (
+      <div className={`rounded-2xl p-5 text-sm ${tone}`}>
+        {order.return_status !== 'rejected' && (
+          <ol className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-xs font-semibold">
+            {steps.map((step) => (
+              <li key={step.label} className={step.done ? '' : 'opacity-50'}>
+                {step.done ? '✓' : '○'} {step.label}
+              </li>
+            ))}
+          </ol>
+        )}
+        {order.return_status === 'requested' && (
+          <>
+            <p className="font-bold">Return requested{order.return_requested_at && ` on ${formatOrderDateTime(order.return_requested_at)}`}</p>
+            <p className="mt-1">Our team will contact you to collect the device. Your refund is sent once it reaches us.</p>
+          </>
+        )}
+        {order.return_status === 'received' && (
+          <>
+            <p className="font-bold">We’ve received the device back</p>
+            <p className="mt-1">Your refund of {formatPrice(order.total)} is being processed. The details will appear here.</p>
+          </>
+        )}
+        {order.return_status === 'refunded' && (
+          <>
+            <p className="font-bold">Returned &amp; refunded</p>
+            <RefundDone order={order} />
+          </>
+        )}
+        {order.return_status === 'rejected' && (
+          <>
+            <p className="font-bold">Return request not accepted</p>
+            {order.return_reject_reason && <p className="mt-1">Reason: {order.return_reject_reason}</p>}
+            <p className="mt-1">
+              Questions?{' '}
+              <Link href="/contact" className="font-semibold text-brand-600 hover:text-brand-700">
+                Contact support
+              </Link>
+            </p>
+          </>
+        )}
+        {order.return_reason && <p className="mt-2 text-xs opacity-80">Your reason: {order.return_reason}</p>}
+      </div>
+    );
+  }
+
+  if (!order.can_request_return) return null;
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!reason.trim()) {
+      setError('Please tell us why you want to return it.');
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      onUpdated(await requestReturn(order.order_no, reason));
+      setOpen(false);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-gray-600">
+          Not satisfied? You can return this order until <span className="font-semibold text-gray-900">{formatDay(order.return_deadline)}</span>.
+        </p>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded-full border-2 border-gray-200 px-5 py-2 text-sm font-semibold text-gray-700 transition hover:border-brand-600 hover:text-brand-600"
+        >
+          Return this order
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="rounded-2xl border border-gray-200 bg-white p-5">
+      <h2 className="font-bold text-gray-900">Return this order?</h2>
+      <p className="mt-1 text-sm text-gray-600">
+        Our team will contact you to collect the device. Once it reaches us, we refund {formatPrice(order.total)} and you can follow the
+        refund here.
+      </p>
+      {error && (
+        <div className="mt-4">
+          <FormAlert>{error}</FormAlert>
+        </div>
+      )}
+      <label htmlFor="return_reason" className="mt-4 mb-1.5 block text-sm font-semibold text-gray-700">
+        Why are you returning it?
+      </label>
+      <textarea
+        id="return_reason"
+        value={reason}
+        onChange={(e) => setReason(e.target.value.slice(0, 500))}
+        rows={3}
+        placeholder="Not working as expected, not what I needed…"
+        className="w-full rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
+      />
+      <div className="mt-4 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          disabled={pending}
+          className="rounded-full border border-gray-200 bg-white px-6 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+        >
+          Keep order
+        </button>
+        <button
+          type="submit"
+          disabled={pending}
+          className="rounded-full bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+        >
+          {pending ? 'Sending…' : 'Request return'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function CancelPanel({ order, onCancelled, onClose }: { order: Order; onCancelled: (o: Order) => void; onClose: () => void }) {
   const [reason, setReason] = useState('');
   const [pending, setPending] = useState(false);
@@ -142,7 +311,7 @@ function CancelPanel({ order, onCancelled, onClose }: { order: Order; onCancelle
       <h2 className="font-bold text-gray-900">Cancel this order?</h2>
       <p className="mt-1 text-sm text-gray-600">
         {order.payment_status === 'paid'
-          ? `This can’t be undone. The ${formatPrice(order.total)} you paid will be refunded to your original payment method.`
+          ? `This can’t be undone. Our team will refund the ${formatPrice(order.total)} you paid — you can follow the refund on this page.`
           : 'This can’t be undone. You won’t be charged anything for a cancelled order.'}
       </p>
       {error && (
@@ -281,7 +450,7 @@ export default function OrderDetails({ orderNo }: { orderNo: string }) {
           <div>
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-2xl font-extrabold text-gray-900">{order.order_no}</h2>
-              <OrderStatusBadge status={order.status} />
+              <OrderStatusBadge status={order.status} returnStatus={order.return_status} paymentStatus={order.payment_status} />
             </div>
             <p className="mt-1 text-sm text-gray-500">Placed on {formatOrderDateTime(order.created_at)}</p>
           </div>
@@ -347,6 +516,14 @@ export default function OrderDetails({ orderNo }: { orderNo: string }) {
       </div>
 
       {notice && <FormAlert tone="success">{notice}</FormAlert>}
+
+      <ReturnCard
+        order={order}
+        onUpdated={(updated) => {
+          setOrder(updated);
+          setNotice(`Return requested for ${updated.order_no}. Our team will contact you.`);
+        }}
+      />
 
       {cancelling && (
         <CancelPanel
@@ -470,9 +647,9 @@ export default function OrderDetails({ orderNo }: { orderNo: string }) {
         </section>
       </div>
 
-      {!canCancelOrder(order) && order.status !== 'cancelled' && order.status !== 'delivered' && (
+      {order.status === 'shipped' && (
         <p className="text-center text-sm text-gray-500">
-          Need to change or cancel this order?{' '}
+          Shipped orders can’t be cancelled — you can return it within {order.return_days ?? 7} days of delivery. Questions?{' '}
           <Link href="/contact" className="font-semibold text-brand-600 hover:text-brand-700">
             Contact support
           </Link>

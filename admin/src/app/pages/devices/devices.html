@@ -1,0 +1,228 @@
+<div class="overflow-hidden rounded-md bg-white shadow-[0_2px_8px_rgba(47,43,61,0.12)]">
+  <!-- Status tabs -->
+  <div class="flex gap-1 overflow-x-auto border-b border-gray-200 px-3 lg:px-4" role="tablist" aria-label="Device status">
+    @for (tab of tabs; track tab.value) {
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="status === tab.value"
+        (click)="selectTab(tab.value)"
+        class="-mb-px flex shrink-0 items-center gap-2 border-b-2 px-4 py-4 text-[15px] font-medium transition"
+        [class]="status === tab.value ? 'border-brand-500 text-brand-500' : 'border-transparent text-gray-600 hover:text-gray-800'"
+      >
+        {{ tab.label }}
+        @if (summary(); as s) {
+          <span
+            class="min-w-6 rounded-full px-2 py-0.5 text-center text-[12px] font-semibold"
+            [class]="status === tab.value ? 'bg-brand-500 text-white' : tab.value === 'expiring' && s.expiring ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600'"
+          >{{ s[tab.value] }}</span>
+        }
+      </button>
+    }
+  </div>
+
+  <!-- Filters -->
+  <div class="flex flex-wrap items-center gap-3 px-5 py-5 lg:px-6">
+    <div class="relative w-full sm:w-80">
+      <svg class="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <input
+        type="search"
+        placeholder="IMEI, vehicle no, ORD-…, customer, phone"
+        [(ngModel)]="search"
+        (ngModelChange)="onSearch($event)"
+        aria-label="Search devices"
+        class="h-[42px] w-full rounded-md border border-gray-300 bg-white pr-3 pl-10 text-[15px] text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+      />
+    </div>
+
+    <select
+      [(ngModel)]="sort"
+      (ngModelChange)="onFilterChange()"
+      aria-label="Sort devices"
+      class="h-[42px] rounded-md border border-gray-300 bg-white px-3 pr-8 text-[15px] text-gray-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+    >
+      @for (s of sorts; track s.value) {
+        <option [value]="s.value">{{ s.label }}</option>
+      }
+    </select>
+
+    @if (search.trim()) {
+      <button type="button" (click)="clearSearch()" class="h-[42px] px-2 text-[14px] font-medium text-brand-500 hover:underline">Clear search</button>
+    }
+    @if (summary(); as s) {
+      <span class="ml-auto text-[13px] text-gray-400">Expiring soon = {{ s.expiring_days }} days or less left · plans run 1 year</span>
+    }
+  </div>
+
+  <!-- Table -->
+  <div class="relative overflow-x-auto border-t border-gray-200">
+    @if (loading() && devices().length) {
+      <div class="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-brand-100">
+        <div class="h-full w-1/3 animate-pulse bg-brand-600"></div>
+      </div>
+    }
+
+    <table class="w-full min-w-[1040px] text-left">
+      <thead>
+        <tr class="border-b border-gray-200 text-[13px] font-medium tracking-wide text-gray-800 uppercase">
+          <th class="py-4 pr-4 pl-5 font-medium lg:pl-6">IMEI</th>
+          <th class="px-4 py-4 font-medium">Order / Customer</th>
+          <th class="px-4 py-4 font-medium">Vehicle</th>
+          <th class="px-4 py-4 font-medium">Activated</th>
+          <th class="px-4 py-4 font-medium">Valid till</th>
+          <th class="px-4 py-4 font-medium">Status</th>
+          <th class="py-4 pr-5 pl-4 text-right font-medium lg:pr-6">Actions</th>
+        </tr>
+      </thead>
+
+      <tbody class="text-[15px]">
+        @if (loading() && !devices().length) {
+          @for (_ of [1, 2, 3, 4, 5]; track $index) {
+            <tr class="border-b border-gray-200">
+              <td colspan="7" class="px-6 py-4"><div class="h-3.5 w-full animate-pulse rounded bg-gray-100"></div></td>
+            </tr>
+          }
+        } @else if (error()) {
+          <tr>
+            <td colspan="7" class="px-6 py-14 text-center">
+              <p class="text-red-600">{{ error() }}</p>
+              <button type="button" class="mt-2 font-medium text-brand-500 hover:underline" (click)="load()">Try again</button>
+            </td>
+          </tr>
+        } @else {
+          @for (d of devices(); track d.id) {
+            <tr class="border-b border-gray-200 align-top transition hover:bg-gray-50">
+              <td class="py-3.5 pr-4 pl-5 lg:pl-6">
+                <button type="button" (click)="history(d)" class="font-mono font-medium tracking-wide text-gray-800 hover:text-brand-500">{{ d.imei }}</button>
+                <p class="max-w-[220px] truncate text-[13px] text-gray-500" [title]="d.product_name">{{ d.product_name }}{{ d.variant_label ? ' · ' + d.variant_label : '' }}</p>
+              </td>
+              <td class="px-4 py-3.5">
+                <a [routerLink]="['/orders', d.order_id]" class="font-medium text-gray-800 hover:text-brand-500">{{ d.order_no }}</a>
+                @if (d.release_reason) {
+                  <span class="ml-1.5 rounded bg-sky-50 px-1.5 py-0.5 text-[12px] font-medium text-sky-700">Freed · order {{ d.release_reason }}</span>
+                } @else if (d.order_status === 'cancelled') {
+                  <span class="ml-1.5 rounded bg-red-50 px-1.5 py-0.5 text-[12px] font-medium text-red-600">Order cancelled</span>
+                } @else if (d.order_status === 'placed') {
+                  <span class="ml-1.5 rounded bg-brand-100 px-1.5 py-0.5 text-[12px] font-medium text-brand-600">Not confirmed</span>
+                }
+                <p class="text-[14px] text-gray-600">{{ d.customer.name }}</p>
+                <p class="text-[13px] text-gray-500">{{ d.customer.phone || d.ship_phone }} · {{ d.ship_city }}</p>
+              </td>
+              <td class="px-4 py-3.5 font-mono whitespace-nowrap text-gray-800">{{ d.vehicle_number || '—' }}</td>
+              <td class="px-4 py-3.5 whitespace-nowrap text-gray-800">{{ formatIsoDate(d.activated_on) || '—' }}</td>
+              <td class="px-4 py-3.5 whitespace-nowrap">
+                @if (d.expires_on) {
+                  <p class="text-gray-800">{{ formatIsoDate(d.expires_on) }}</p>
+                  <p class="text-[13px]" [class]="(d.days_left ?? 0) < 0 ? 'text-red-600' : d.status === 'expiring' ? 'text-amber-700' : 'text-gray-500'">{{ daysText(d.days_left) }}</p>
+                } @else {
+                  <span class="text-gray-400">—</span>
+                }
+              </td>
+              <td class="px-4 py-3.5">
+                <span class="rounded px-2.5 py-1 text-[13px] font-medium whitespace-nowrap" [class]="STATUS_BADGE[d.status]">{{ STATUS_LABEL[d.status] }}</span>
+              </td>
+              <td class="py-3 pr-5 pl-4 lg:pr-6">
+                <div class="flex items-center justify-end gap-1">
+                  @if (d.status === 'released') {
+                    <button type="button" (click)="history(d)" class="h-[34px] rounded-md bg-gray-100 px-3 text-[14px] font-medium text-gray-600 hover:bg-gray-200">History</button>
+                  } @else {
+                  @if (!d.activated_on && canActivate(d)) {
+                    <button
+                      type="button"
+                      (click)="open(d, 'activate')"
+                      class="h-[34px] rounded-md bg-gradient-to-r from-brand-600 to-brand-500 px-3 text-[14px] font-medium whitespace-nowrap text-white transition hover:brightness-105"
+                    >
+                      Activate
+                    </button>
+                  } @else if (d.status === 'expiring' || d.status === 'expired') {
+                    <button
+                      type="button"
+                      (click)="open(d, 'renew')"
+                      class="h-[34px] rounded-md border border-brand-500 px-3 text-[14px] font-medium whitespace-nowrap text-brand-600 transition hover:bg-brand-50"
+                    >
+                      Renew
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    [matMenuTriggerFor]="rowMenu"
+                    class="rounded-full p-2 text-gray-600 transition hover:bg-gray-100"
+                    [attr.aria-label]="'Actions for ' + d.imei"
+                  >
+                    <svg class="h-[22px] w-[22px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <circle cx="12" cy="5" r="1.75" />
+                      <circle cx="12" cy="12" r="1.75" />
+                      <circle cx="12" cy="19" r="1.75" />
+                    </svg>
+                  </button>
+                  <mat-menu #rowMenu="matMenu" xPosition="before">
+                    @if (d.activated_on) {
+                      <button mat-menu-item type="button" (click)="open(d, 'renew')">Renew 1 year</button>
+                      <button mat-menu-item type="button" (click)="open(d, 'edit')">Edit vehicle / date</button>
+                    } @else if (canActivate(d)) {
+                      <button mat-menu-item type="button" (click)="open(d, 'activate')">Activate</button>
+                    }
+                    <button mat-menu-item type="button" (click)="history(d)">Details &amp; history</button>
+                    @if (d.is_active) {
+                      <button mat-menu-item type="button" (click)="open(d, 'deactivate')"><span class="text-red-600">Deactivate</span></button>
+                    } @else {
+                      <button mat-menu-item type="button" (click)="open(d, 'reactivate')">Reactivate</button>
+                    }
+                  </mat-menu>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="px-6 py-14 text-center text-gray-500">
+                @if (search.trim()) {
+                  No devices match "{{ search.trim() }}".
+                } @else if (status === 'all') {
+                  No IMEIs yet. Add them on an order's detail page.
+                } @else if (status === 'released') {
+                  No freed IMEIs. IMEIs from cancelled or returned orders appear here.
+                } @else {
+                  No {{ STATUS_LABEL[status].toLowerCase() }} devices.
+                }
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Footer -->
+  @if (pagination(); as p) {
+    @if (p.total) {
+      <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-[14px] text-gray-500 lg:px-6">
+        <span>{{ p.total }} {{ p.total === 1 ? 'device' : 'devices' }}</span>
+        @if (p.totalPages > 1) {
+          <nav class="flex items-center gap-1.5" aria-label="Pagination">
+            <button
+              type="button"
+              (click)="goTo(page - 1)"
+              [disabled]="page <= 1 || loading()"
+              class="h-9 rounded-md bg-gray-100 px-3 text-gray-600 transition hover:bg-brand-100 hover:text-brand-500 disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <span class="px-2">Page {{ p.page }} of {{ p.totalPages }}</span>
+            <button
+              type="button"
+              (click)="goTo(page + 1)"
+              [disabled]="page >= p.totalPages || loading()"
+              class="h-9 rounded-md bg-gray-100 px-3 text-gray-600 transition hover:bg-brand-100 hover:text-brand-500 disabled:opacity-50"
+            >
+              Next
+            </button>
+          </nav>
+        }
+      </div>
+    }
+  }
+</div>

@@ -51,4 +51,9 @@ const invoice = asyncHandler(async (req, res) => {
   invoiceService.sendPdf(res, await invoiceService.getInvoicePdf(order.id));
 });
 
-module.exports = { summary, place, pay, verifyPayment, list, get, cancel, invoice };
+const requestReturn = asyncHandler(async (req, res) => {
+  const order = await orderService.requestReturn(req.customer.id, req.params.orderNo, req.body.reason);
+  response.success(res, order, `Return requested for ${order.order_no}`);
+});
+
+module.exports = { summary, place, pay, verifyPayment, list, get, cancel, invoice, requestReturn };

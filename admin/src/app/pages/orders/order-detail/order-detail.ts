@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { DatePipe, Location } from '@angular/common';
+import { formatIsoDate } from '../../../core/utils/date';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -16,12 +17,19 @@ import {
   PAYMENT_METHOD_LABEL,
   PAYMENT_STATUS_BADGE,
   PAYMENT_STATUS_LABEL,
+  OrderItem,
   OrderPayment,
+  REFUND_METHOD_LABEL,
+  RETURN_STATUS_BADGE,
+  RETURN_STATUS_LABEL,
 } from '../../../core/models/order.model';
+import { ConfirmDialog, ConfirmDialogData } from '../../../shared/confirm-dialog/confirm-dialog';
+import { ReturnDialog, ReturnDialogData, ReturnDialogMode } from '../return-dialog/return-dialog';
+import { DEVICE_STATUS_BADGE, DEVICE_STATUS_LABEL, OrderDevice } from '../../../core/models/device.model';
 import { OrderService } from '../../../core/services/order.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { assetUrl } from '../../../core/utils/asset-url';
-import { getErrorMessage } from '../../../core/utils/http-error';
+import { getErrorMessage, getFieldErrors } from '../../../core/utils/http-error';
 import { blobErrorMessage, fileNameFrom, saveBlob } from '../../../core/utils/download';
 import { rupees } from '../../../core/utils/pricing';
 import { FIELD_BASE, fieldState } from '../../../core/utils/ui';
@@ -61,6 +69,13 @@ export class OrderDetail {
   protected readonly maxNotes = ORDER_LIMITS.maxAdminNotes;
   protected readonly assetUrl = assetUrl;
   protected readonly rupees = rupees;
+  protected readonly RETURN_LABEL = RETURN_STATUS_LABEL;
+  protected readonly RETURN_BADGE = RETURN_STATUS_BADGE;
+  protected readonly REFUND_METHOD = REFUND_METHOD_LABEL;
+  protected readonly returnBusy = signal(false);
+  protected readonly DEVICE_LABEL = DEVICE_STATUS_LABEL;
+  protected readonly DEVICE_BADGE = DEVICE_STATUS_BADGE;
+  protected readonly formatIsoDate = formatIsoDate;
 
   protected readonly order = signal<Order | null>(null);
   protected readonly loading = signal(true);
@@ -73,6 +88,24 @@ export class OrderDetail {
   protected readonly canInvoice = computed(() => {
     const status = this.order()?.status;
     return !!status && status !== 'cancelled' && status !== 'pending_payment';
+  });
+
+  // IMEI boxes: one per unit of each line, keyed by order item id. Saved IMEIs come first.
+  protected readonly imeiDraft = signal<Record<number, string[]>>({});
+  // Keys: "<itemId>" (whole line) or "<itemId>.<box>".
+  protected readonly imeiErrors = signal<Record<string, string>>({});
+  protected readonly imeiSaving = signal(false);
+  protected readonly imeiDirty = computed(() => {
+    const draft = this.imeiDraft();
+    return (this.order()?.items ?? []).some((item) => {
+      const saved = (item.devices ?? []).map((d) => d.imei).sort().join(',');
+      return (draft[item.id] ?? []).filter(Boolean).sort().join(',') !== saved;
+    });
+  });
+  protected readonly hasReleased = computed(() => (this.order()?.items ?? []).some((i) => i.released_devices?.length));
+  protected readonly imeiCount = computed(() => {
+    const items = this.order()?.items ?? [];
+    return { saved: items.reduce((n, i) => n + (i.devices?.length ?? 0), 0), units: items.reduce((n, i) => n + i.quantity, 0) };
   });
 
   protected readonly notes = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(this.maxNotes)] });
@@ -287,11 +320,172 @@ export class OrderDetail {
     }
   }
 
-  // keepNotes: a status change shouldn't wipe notes the admin is still typing.
+  // ---- Returns and refunds ----
+
+  protected openReturnDialog(mode: ReturnDialogMode): void {
+    const order = this.order();
+    if (!order) return;
+    this.dialog
+      .open<ReturnDialog, ReturnDialogData, Order>(ReturnDialog, {
+        data: { order, mode },
+        width: mode === 'refund' ? '560px' : '480px',
+        autoFocus: mode === 'refund' ? '#refund-ref' : '#return-reason',
+      })
+      .afterClosed()
+      .subscribe((updated) => {
+        if (updated) this.setOrder(updated, true);
+      });
+  }
+
+  // Device is back with us: frees all of the order's IMEIs.
+  protected receiveReturn(): void {
+    const order = this.order();
+    if (!order || this.returnBusy()) return;
+    const imeis = (order.items ?? []).reduce((n, i) => n + (i.devices?.length ?? 0), 0);
+    this.dialog
+      .open<ConfirmDialog, ConfirmDialogData, boolean>(ConfirmDialog, {
+        data: {
+          title: 'Device received back?',
+          message: imeis
+            ? `Confirm the returned device${imeis === 1 ? ' is' : 's are'} with you. ${imeis} IMEI${imeis === 1 ? '' : 's'} will be deactivated and freed for other orders. Then record the refund.`
+            : 'Confirm the returned items are with you. Then record the refund.',
+          confirmText: 'Mark Received',
+        },
+        width: '460px',
+        autoFocus: false,
+      })
+      .afterClosed()
+      .subscribe((ok) => {
+        if (!ok) return;
+        this.returnBusy.set(true);
+        this.orderService.receiveReturn(order.id).subscribe({
+          next: (res) => {
+            this.returnBusy.set(false);
+            this.toast.success(res.message);
+            this.setOrder(res.data, true);
+          },
+          error: (err) => {
+            this.returnBusy.set(false);
+            this.toast.error(getErrorMessage(err, 'Could not update the return'));
+            this.fetch(order.id);
+          },
+        });
+      });
+  }
+
+  // ---- IMEI numbers ----
+
+  // The saved device behind a box, when the box still shows its IMEI.
+  protected deviceAt(item: OrderItem, box: number): OrderDevice | undefined {
+    const imei = this.imeiDraft()[item.id]?.[box];
+    return imei ? item.devices?.find((d) => d.imei === imei) : undefined;
+  }
+
+  // Activated devices stay on the order; they're managed on the Devices page.
+  protected isLocked(item: OrderItem, box: number): boolean {
+    return !!this.deviceAt(item, box)?.activated_on;
+  }
+
+  protected setImei(itemId: number, box: number, value: string): void {
+    const digits = value.replace(/\D/g, '').slice(0, 15);
+    this.imeiDraft.update((draft) => ({ ...draft, [itemId]: draft[itemId].map((v, i) => (i === box ? digits : v)) }));
+    this.clearImeiError(itemId, box);
+  }
+
+  // Pasting a list (one per line, or separated by spaces/commas) fills this box and the free ones after it.
+  protected pasteImeis(item: OrderItem, box: number, event: ClipboardEvent): void {
+    const values = (event.clipboardData?.getData('text') ?? '').split(/[\s,;]+/).map((v) => v.replace(/\D/g, '')).filter(Boolean);
+    if (values.length < 2) return;
+    event.preventDefault();
+    const boxes = [...this.imeiDraft()[item.id]];
+    let next = 0;
+    for (let i = box; i < boxes.length && next < values.length; i++) {
+      if (this.isLocked(item, i)) continue;
+      boxes[i] = values[next++].slice(0, 15);
+      this.clearImeiError(item.id, i);
+    }
+    this.imeiDraft.update((draft) => ({ ...draft, [item.id]: boxes }));
+    if (next < values.length) this.toast.error(`Only ${next} of ${values.length} pasted IMEIs fit in the free boxes`);
+  }
+
+  // Placed / cancelled orders: saved IMEIs can only be cleared, not typed.
+  protected removeImei(itemId: number, box: number): void {
+    this.setImei(itemId, box, '');
+  }
+
+  protected boxInvalid(itemId: number, box: number): boolean {
+    const value = this.imeiDraft()[itemId]?.[box] ?? '';
+    return !!this.imeiErrors()[`${itemId}.${box}`] || (value.length > 0 && value.length < 15);
+  }
+
+  protected saveImeis(): void {
+    const order = this.order();
+    if (!order || this.imeiSaving()) return;
+    const draft = this.imeiDraft();
+    const items = (order.items ?? []).map((item) => {
+      const boxes = draft[item.id] ?? [];
+      const filled = boxes.map((value, box) => ({ value, box })).filter((b) => b.value);
+      return { item, filled };
+    });
+    // Quick check before calling the API (it also checks the IMEI check digit and duplicates).
+    const errors: Record<string, string> = {};
+    for (const { item, filled } of items) {
+      for (const { value, box } of filled) if (value.length !== 15) errors[`${item.id}.${box}`] = 'IMEI must be 15 digits';
+    }
+    this.imeiErrors.set(errors);
+    if (Object.keys(errors).length) return;
+
+    this.imeiSaving.set(true);
+    const payload = { items: items.map(({ item, filled }) => ({ order_item_id: item.id, imeis: filled.map((b) => b.value) })) };
+    this.orderService.saveDevices(order.id, payload).subscribe({
+      next: (res) => {
+        this.imeiSaving.set(false);
+        this.toast.success(res.message);
+        this.order.set(res.data);
+        this.resetImeis(res.data);
+      },
+      error: (err) => {
+        this.imeiSaving.set(false);
+        this.toast.error(getErrorMessage(err, 'Could not save the IMEI numbers'));
+        // API keys: items.<i>.imeis.<j> (j = position among the filled boxes) or items.<i>.imeis.
+        const mapped: Record<string, string> = {};
+        for (const [key, message] of Object.entries(getFieldErrors(err))) {
+          const m = /^items\.(\d+)\.(?:imeis|order_item_id)(?:\.(\d+))?$/.exec(key);
+          const entry = m ? items[Number(m[1])] : undefined;
+          if (!entry) continue;
+          const box = m![2] !== undefined ? entry.filled[Number(m![2])]?.box : undefined;
+          mapped[box !== undefined ? `${entry.item.id}.${box}` : `${entry.item.id}`] = message;
+        }
+        this.imeiErrors.set(mapped);
+      },
+    });
+  }
+
+  protected resetImeis(order = this.order()): void {
+    if (!order) return;
+    const draft: Record<number, string[]> = {};
+    for (const item of order.items ?? []) {
+      const saved = (item.devices ?? []).map((d) => d.imei);
+      draft[item.id] = Array.from({ length: Math.max(item.quantity, saved.length) }, (_, i) => saved[i] ?? '');
+    }
+    this.imeiDraft.set(draft);
+    this.imeiErrors.set({});
+  }
+
+  private clearImeiError(itemId: number, box: number): void {
+    const errors = this.imeiErrors();
+    if (!errors[`${itemId}.${box}`] && !errors[`${itemId}`]) return;
+    const { [`${itemId}.${box}`]: _a, [`${itemId}`]: _b, ...rest } = errors;
+    this.imeiErrors.set(rest);
+  }
+
+  // keepNotes: a status change shouldn't wipe notes (or IMEIs) the admin is still typing.
   private setOrder(order: Order, keepNotes = false): void {
     const typing = keepNotes && this.notesDirty();
+    const typingImeis = keepNotes && this.imeiDirty();
     this.order.set(order);
     this.loading.set(false);
     if (!typing) this.notes.setValue(order.admin_notes ?? '');
+    if (!typingImeis) this.resetImeis(order);
   }
 }

@@ -13,4 +13,10 @@ const me = asyncHandler(async (req, res) => {
   response.success(res, admin);
 });
 
-module.exports = { login, me };
+// Returns a fresh token: every other session of this admin is signed out.
+const changePassword = asyncHandler(async (req, res) => {
+  const result = await authService.changePassword(req.user.id, req.body.current_password, req.body.new_password);
+  response.success(res, result, 'Password changed. Other sessions have been signed out.');
+});
+
+module.exports = { login, me, changePassword };

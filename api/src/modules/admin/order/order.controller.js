@@ -6,6 +6,8 @@ const { getPagination } = require('../../../utils/pagination');
 const orderService = require('./order.service');
 const invoiceService = require('../../invoice/invoice.service');
 
+const RETURN_STATUSES = ['requested', 'received', 'rejected', 'refunded'];
+
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 function parseId(value, label = 'order') {
@@ -33,6 +35,8 @@ const list = asyncHandler(async (req, res) => {
   const { items, total } = await orderService.list({
     status: oneOf(q.status, orderService.STATUSES, 'status'),
     paymentStatus: oneOf(q.payment_status, orderService.PAYMENT_STATUSES, 'payment_status'),
+    returnStatus: oneOf(q.return_status, RETURN_STATUSES, 'return_status'),
+    refundDue: q.refund_due === 'true' || undefined,
     userId: q.user_id ? parseId(q.user_id, 'user') : undefined,
     dateFrom: parseDate(q.from, 'from'),
     dateTo: parseDate(q.to, 'to'),
@@ -73,4 +77,35 @@ const invoice = asyncHandler(async (req, res) => {
   invoiceService.sendPdf(res, await invoiceService.getInvoicePdf(parseId(req.params.id)));
 });
 
-module.exports = { list, summary, getById, setStatus, update, invoice, refund, syncPayment };
+// Saves the IMEIs of the order's items (one per unit). Returns the whole order.
+const saveDevices = asyncHandler(async (req, res) => {
+  const order = await orderService.saveDevices(parseId(req.params.id), req.body.items, req.user?.id);
+  response.success(res, order, 'IMEI numbers saved');
+});
+
+// Admin starts a return for a delivered order (no 7-day limit for admins).
+const startReturn = asyncHandler(async (req, res) => {
+  response.success(res, await orderService.startReturn(parseId(req.params.id), req.body.reason), 'Return started');
+});
+
+// Device received back: frees the order's IMEIs.
+const receiveReturn = asyncHandler(async (req, res) => {
+  const { order, freed } = await orderService.receiveReturn(parseId(req.params.id), req.user?.id);
+  response.success(res, order, freed.length ? `Return received — ${freed.length} IMEI${freed.length === 1 ? '' : 's'} freed` : 'Return received');
+});
+
+const rejectReturn = asyncHandler(async (req, res) => {
+  response.success(res, await orderService.rejectReturn(parseId(req.params.id), req.body.reason), 'Return rejected');
+});
+
+// Manual refund record (bank transfer / UPI / cash / …).
+const recordRefund = asyncHandler(async (req, res) => {
+  const { amount, method, reference, refunded_on, note } = req.body;
+  const order = await orderService.recordRefund(parseId(req.params.id), { amount, method, reference, refunded_on, note }, req.user?.id);
+  response.success(res, order, 'Refund recorded');
+});
+
+module.exports = {
+  list, summary, getById, setStatus, update, invoice, refund, syncPayment, saveDevices,
+  startReturn, receiveReturn, rejectReturn, recordRefund,
+};

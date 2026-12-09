@@ -83,6 +83,13 @@ function cancel(body) {
     ? { reason: 'Reason must be at most 255 characters' } : {};
 }
 
+// POST /orders/:orderNo/return — { reason } (why the customer isn't satisfied)
+function returnRequest(body) {
+  if (!body.reason) return { reason: 'Please tell us why you want to return it' };
+  if (typeof body.reason !== 'string' || body.reason.length > 500) return { reason: 'Reason must be at most 500 characters' };
+  return {};
+}
+
 // POST /orders/:orderNo/verify-payment — the three values Razorpay Checkout hands to its success handler.
 function verifyPayment(body) {
   const errors = {};
@@ -93,4 +100,4 @@ function verifyPayment(body) {
   return errors;
 }
 
-module.exports = { normalize, summary, place, cancel, verifyPayment };
+module.exports = { returnRequest, normalize, summary, place, cancel, verifyPayment };

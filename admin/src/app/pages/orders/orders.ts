@@ -19,6 +19,8 @@ import {
   PAYMENT_STATUS_BADGE,
   PAYMENT_STATUS_LABEL,
   PaymentStatus,
+  RETURN_STATUS_BADGE,
+  RETURN_STATUS_LABEL,
 } from '../../core/models/order.model';
 import { OrderService } from '../../core/services/order.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -27,9 +29,13 @@ import { getErrorMessage } from '../../core/utils/http-error';
 import { rupees } from '../../core/utils/pricing';
 import { askStatusChange } from './order-actions';
 
-type Tab = 'all' | OrderStatus;
+// 'returns' = open return requests, 'refund_due' = cancelled / returned but still marked paid.
+type Tab = 'all' | OrderStatus | 'returns' | 'refund_due';
+type SummaryKey = keyof OrderSummary;
 
-const TABS: Tab[] = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled', 'pending_payment', 'all'];
+const TABS: Tab[] = ['placed', 'confirmed', 'shipped', 'delivered', 'returns', 'refund_due', 'cancelled', 'pending_payment', 'all'];
+const TAB_LABEL: Partial<Record<Tab, string>> = { all: 'All', returns: 'Return Requests', refund_due: 'Refund Due' };
+const TAB_COUNT: Partial<Record<Tab, SummaryKey>> = { returns: 'return_requested', refund_due: 'refund_due' };
 const PAYMENT_STATUSES: PaymentStatus[] = ['pending', 'paid', 'failed', 'cancelled', 'refunded'];
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -60,7 +66,13 @@ export class Orders implements OnInit {
   protected readonly paymentStatuses = PAYMENT_STATUSES;
   protected readonly rupees = rupees;
   protected readonly today = todayIso();
-  protected readonly tabs = TABS.map((value) => ({ value, label: value === 'all' ? 'All' : ORDER_STATUS_LABEL[value] }));
+  protected readonly RETURN_LABEL = RETURN_STATUS_LABEL;
+  protected readonly RETURN_BADGE = RETURN_STATUS_BADGE;
+  protected readonly tabs = TABS.map((value) => ({
+    value,
+    label: TAB_LABEL[value] ?? ORDER_STATUS_LABEL[value as OrderStatus],
+    count: (TAB_COUNT[value] ?? value) as SummaryKey,
+  }));
 
   protected readonly orders = signal<Order[]>([]);
   protected readonly summary = signal<OrderSummary | null>(null);
@@ -119,7 +131,9 @@ export class Orders implements OnInit {
       .list({
         page: this.page,
         limit: this.limit,
-        status: this.status === 'all' ? undefined : this.status,
+        status: ['all', 'returns', 'refund_due'].includes(this.status) ? undefined : (this.status as OrderStatus),
+        return_status: this.status === 'returns' ? 'requested' : undefined,
+        refund_due: this.status === 'refund_due' ? true : undefined,
         payment_status: this.paymentStatus || undefined,
         search: this.search.trim() || undefined,
         from: this.from || undefined,

@@ -1,0 +1,137 @@
+<div class="overflow-hidden rounded-md bg-white shadow-[0_2px_8px_rgba(47,43,61,0.12)]">
+  <div class="flex flex-wrap items-center gap-3 px-5 py-5 lg:px-6">
+    <div class="relative w-full sm:w-72">
+      <svg class="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <input
+        type="search"
+        placeholder="Name or email"
+        [(ngModel)]="search"
+        (ngModelChange)="onSearch($event)"
+        aria-label="Search admin users"
+        class="h-[42px] w-full rounded-md border border-gray-300 bg-white pr-3 pl-10 text-[15px] text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+      />
+    </div>
+    <select [(ngModel)]="roleId" (ngModelChange)="onFilter()" aria-label="Filter by role" class="h-[42px] rounded-md border border-gray-300 bg-white px-3 pr-8 text-[15px] text-gray-700 outline-none focus:border-brand-600">
+      <option value="">All roles</option>
+      @for (r of roles(); track r.id) {
+        <option [ngValue]="r.id">{{ r.name }}</option>
+      }
+    </select>
+    <select [(ngModel)]="status" (ngModelChange)="onFilter()" aria-label="Filter by status" class="h-[42px] rounded-md border border-gray-300 bg-white px-3 pr-8 text-[15px] text-gray-700 outline-none focus:border-brand-600">
+      <option value="">Any status</option>
+      <option value="active">Active</option>
+      <option value="inactive">Disabled</option>
+    </select>
+    <div class="ml-auto flex items-center gap-3">
+      @if (auth.can('roles')) {
+        <a routerLink="/settings/roles" class="text-[14px] font-medium text-brand-500 hover:underline">Manage roles</a>
+      }
+      @if (auth.can('admin_users', 'create')) {
+        <button type="button" (click)="open('create')" class="h-[42px] rounded-md bg-gradient-to-r from-brand-600 to-brand-500 px-5 text-[15px] font-medium text-white shadow-[0_2px_6px_rgba(231,95,0,0.35)] transition hover:brightness-105">
+          + Add Admin User
+        </button>
+      }
+    </div>
+  </div>
+
+  <div class="relative overflow-x-auto border-t border-gray-200">
+    <table class="w-full min-w-[880px] text-left">
+      <thead>
+        <tr class="border-b border-gray-200 text-[13px] font-medium tracking-wide text-gray-800 uppercase">
+          <th class="py-4 pr-4 pl-5 font-medium lg:pl-6">User</th>
+          <th class="px-4 py-4 font-medium">Role</th>
+          <th class="px-4 py-4 font-medium">Last sign-in</th>
+          <th class="px-4 py-4 font-medium">Status</th>
+          <th class="py-4 pr-5 pl-4 text-right font-medium lg:pr-6">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="text-[15px]">
+        @if (loading() && !users().length) {
+          @for (_ of [1, 2, 3]; track $index) {
+            <tr class="border-b border-gray-200"><td colspan="5" class="px-6 py-4"><div class="h-3.5 w-full animate-pulse rounded bg-gray-100"></div></td></tr>
+          }
+        } @else if (error()) {
+          <tr>
+            <td colspan="5" class="px-6 py-14 text-center">
+              <p class="text-red-600">{{ error() }}</p>
+              <button type="button" class="mt-2 font-medium text-brand-500 hover:underline" (click)="load()">Try again</button>
+            </td>
+          </tr>
+        } @else {
+          @for (u of users(); track u.id) {
+            <tr class="border-b border-gray-200 align-top transition hover:bg-gray-50" [class.opacity-60]="busyId() === u.id">
+              <td class="py-3.5 pr-4 pl-5 lg:pl-6">
+                <p class="font-medium text-gray-800">
+                  {{ u.name }}
+                  @if (isSelf(u)) { <span class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-[12px] font-medium text-gray-500">You</span> }
+                </p>
+                <p class="text-[14px] break-all text-gray-500">{{ u.email }}</p>
+                <p class="text-[12px] text-gray-400">Added {{ u.created_at | date: 'd MMM y' }}{{ u.created_by_name ? ' by ' + u.created_by_name : '' }}</p>
+              </td>
+              <td class="px-4 py-3.5">
+                <span class="rounded px-2.5 py-1 text-[13px] font-medium whitespace-nowrap" [class]="u.role.is_system ? 'bg-brand-100 text-brand-600' : 'bg-sky-50 text-sky-700'">{{ u.role.name }}</span>
+              </td>
+              <td class="px-4 py-3.5 text-[14px] whitespace-nowrap text-gray-600">{{ u.last_login_at ? (u.last_login_at | date: 'd MMM y, h:mm a') : 'Never' }}</td>
+              <td class="px-4 py-3.5">
+                <span class="rounded px-2.5 py-1 text-[13px] font-medium" [class]="u.is_active ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'">{{ u.is_active ? 'Active' : 'Disabled' }}</span>
+                @if (u.is_locked) {
+                  <span class="mt-1.5 block w-fit rounded bg-red-50 px-2 py-0.5 text-[12px] font-medium text-red-600" [title]="'Until ' + (u.locked_until | date: 'h:mm a')">Locked</span>
+                }
+              </td>
+              <td class="py-3 pr-5 pl-4 lg:pr-6">
+                <div class="flex items-center justify-end">
+                  @if (canManage(u) && (auth.can('admin_users', 'edit') || auth.can('admin_users', 'delete'))) {
+                    <button type="button" [matMenuTriggerFor]="menu" [disabled]="busyId() === u.id" class="rounded-full p-2 text-gray-600 transition hover:bg-gray-100 disabled:opacity-50" [attr.aria-label]="'Actions for ' + u.name">
+                      <svg class="h-[22px] w-[22px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="12" cy="19" r="1.75" /></svg>
+                    </button>
+                    <mat-menu #menu="matMenu" xPosition="before">
+                      @if (auth.can('admin_users', 'edit')) {
+                        <button mat-menu-item type="button" (click)="open('edit', u)">Edit details / role</button>
+                        @if (!isSelf(u)) {
+                          <button mat-menu-item type="button" (click)="open('password', u)">Set new password</button>
+                          @if (u.is_locked) {
+                            <button mat-menu-item type="button" (click)="unlock(u)">Unlock account</button>
+                          }
+                          @if (u.is_active) {
+                            <button mat-menu-item type="button" (click)="setStatus(u, false)">Disable account</button>
+                          } @else {
+                            <button mat-menu-item type="button" (click)="setStatus(u, true)">Enable account</button>
+                          }
+                        } @else {
+                          <a mat-menu-item routerLink="/account">Change my password</a>
+                        }
+                      }
+                      @if (auth.can('admin_users', 'delete') && !isSelf(u)) {
+                        <button mat-menu-item type="button" (click)="remove(u)"><span class="text-red-600">Delete</span></button>
+                      }
+                    </mat-menu>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="5" class="px-6 py-14 text-center text-gray-500">No admin users match your filters.</td></tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (pagination(); as p) {
+    @if (p.total) {
+      <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-[14px] text-gray-500 lg:px-6">
+        <span>{{ p.total }} {{ p.total === 1 ? 'admin user' : 'admin users' }}</span>
+        @if (p.totalPages > 1) {
+          <nav class="flex items-center gap-1.5" aria-label="Pagination">
+            <button type="button" (click)="goTo(page - 1)" [disabled]="page <= 1 || loading()" class="h-9 rounded-md bg-gray-100 px-3 text-gray-600 hover:bg-brand-100 disabled:opacity-50">Previous</button>
+            <span class="px-2">Page {{ p.page }} of {{ p.totalPages }}</span>
+            <button type="button" (click)="goTo(page + 1)" [disabled]="page >= p.totalPages || loading()" class="h-9 rounded-md bg-gray-100 px-3 text-gray-600 hover:bg-brand-100 disabled:opacity-50">Next</button>
+          </nav>
+        }
+      </div>
+    }
+  }
+</div>

@@ -15,7 +15,7 @@
           <span
             class="min-w-6 rounded-full px-2 py-0.5 text-center text-[12px] font-semibold"
             [class]="status === tab.value ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-600'"
-          >{{ s[tab.value] }}</span>
+          >{{ s[tab.count] }}</span>
         }
       </button>
     }
@@ -161,6 +161,12 @@
               </td>
               <td class="px-4 py-3.5">
                 <span class="rounded px-2.5 py-1 text-[13px] font-medium whitespace-nowrap" [class]="STATUS_BADGE[o.status]">{{ STATUS_LABEL[o.status] }}</span>
+                @if (o.return_status) {
+                  <span class="mt-1.5 block w-fit rounded px-2 py-0.5 text-[12px] font-medium whitespace-nowrap" [class]="RETURN_BADGE[o.return_status]">{{ RETURN_LABEL[o.return_status] }}</span>
+                }
+                @if (o.refund_due) {
+                  <span class="mt-1.5 block w-fit rounded bg-red-50 px-2 py-0.5 text-[12px] font-medium whitespace-nowrap text-red-600">Refund due</span>
+                }
               </td>
               <td class="py-3 pr-5 pl-4 lg:pr-6">
                 <div class="flex items-center justify-end gap-1">
@@ -210,6 +216,10 @@
                   No new orders waiting. You're all caught up.
                 } @else if (status === 'all') {
                   No orders yet.
+                } @else if (status === 'returns') {
+                  No open return requests.
+                } @else if (status === 'refund_due') {
+                  No refunds waiting. All cancelled and returned orders are settled.
                 } @else {
                   No {{ STATUS_LABEL[status].toLowerCase() }} orders.
                 }
