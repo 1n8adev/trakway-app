@@ -23,6 +23,7 @@ export default function Header() {
         <Link href="/" className="shrink-0" onClick={() => setIsMenuOpen(false)}>
           <Image
             src="/images/trakway-technologies.png"
+            unoptimized
             alt="Trakway Technologies"
             width={812}
             height={205}

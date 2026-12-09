@@ -20,7 +20,7 @@ export default function ServiceRow({
   return (
     <div className="grid md:grid-cols-2">
       <div className={`relative min-h-[420px] ${reverse ? 'md:order-2' : 'md:order-1'}`}>
-        <Image src={image} alt={imageAlt} fill className="object-cover" />
+        <Image src={image} alt={imageAlt} fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
       </div>
       <div
         className={`flex items-center bg-gray-100 px-8 py-16 sm:px-16 ${

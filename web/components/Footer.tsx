@@ -53,6 +53,7 @@ export default function Footer() {
             <div className="mt-6 flex flex-wrap gap-3">
               <Image
               src="/images/google-play-store.png"
+              unoptimized
               alt="Trakway mobile app"
               width={226}
               height={71}
@@ -60,6 +61,7 @@ export default function Footer() {
             />
                <Image
               src="/images/apple-play-store.png"
+              unoptimized
               alt="Trakway mobile app"
               width={220}
               height={70}
@@ -77,6 +79,7 @@ export default function Footer() {
           <div className="flex flex-wrap items-center justify-between gap-6 pb-6 flex-col md:flex-row">
             <Image
               src="/images/trakway-technologies.png"
+              unoptimized
               alt="Trakway Technologies"
               width={812}
               height={205}
