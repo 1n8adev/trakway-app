@@ -88,6 +88,12 @@ const startReturn = asyncHandler(async (req, res) => {
   response.success(res, await orderService.startReturn(parseId(req.params.id), req.body.reason), 'Return started');
 });
 
+// SIM Info tab: SIM number, operator and recharge plan of each saved device. Returns the whole order.
+const saveSims = asyncHandler(async (req, res) => {
+  const order = await orderService.saveSims(parseId(req.params.id), req.body.devices, req.user?.id);
+  response.success(res, order, 'SIM details saved');
+});
+
 // Device received back: frees the order's IMEIs.
 const receiveReturn = asyncHandler(async (req, res) => {
   const { order, freed } = await orderService.receiveReturn(parseId(req.params.id), req.user?.id);
@@ -106,6 +112,6 @@ const recordRefund = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  list, summary, getById, setStatus, update, invoice, refund, syncPayment, saveDevices,
+  list, summary, getById, setStatus, update, invoice, refund, syncPayment, saveDevices, saveSims,
   startReturn, receiveReturn, rejectReturn, recordRefund,
 };

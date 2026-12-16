@@ -308,4 +308,51 @@ function newServiceBookingAdminEmail({ booking }) {
   return { subject, html, text };
 }
 
-module.exports = { otpEmail, orderPlacedEmail, newOrderAdminEmail, newServiceBookingAdminEmail };
+// ---------- purchases & vendor invoices (team alerts) ----------
+
+// Line items table for supplier bills / vendor invoices: name, qty × rate (before GST), GST %, line total.
+const docItemsHtml = (items) => `
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px">
+                <tr>
+                  <td style="padding:0 0 8px;color:#6b7280;font-size:12px;text-transform:uppercase;border-bottom:1px solid #e5e7eb">Item</td>
+                  <td align="right" style="padding:0 0 8px;color:#6b7280;font-size:12px;text-transform:uppercase;border-bottom:1px solid #e5e7eb">Qty × Rate</td>
+                  <td align="right" style="padding:0 0 8px 12px;color:#6b7280;font-size:12px;text-transform:uppercase;border-bottom:1px solid #e5e7eb">Total</td>
+                </tr>${items.map((i) => `
+                <tr>
+                  <td style="padding:8px 8px 8px 0;color:#111827;border-bottom:1px solid #f3f4f6">${escapeHtml(i.name)}${i.detail ? `<br><span style="font-size:12px;color:#6b7280">${escapeHtml(i.detail)}</span>` : ''}</td>
+                  <td align="right" style="padding:8px 0;color:#4b5563;white-space:nowrap;border-bottom:1px solid #f3f4f6">${i.quantity} × ${formatInr(i.unit_price)}</td>
+                  <td align="right" style="padding:8px 0 8px 12px;color:#111827;white-space:nowrap;border-bottom:1px solid #f3f4f6">${formatInr(i.line_total)}</td>
+                </tr>`).join('')}
+              </table>`;
+
+const docTotalsHtml = (doc) => `
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px;margin-top:8px">
+                <tr><td align="right" style="padding:4px 0;color:#6b7280">Taxable value</td><td align="right" width="120" style="padding:4px 0;color:#111827">${formatInr(doc.subtotal)}</td></tr>
+                <tr><td align="right" style="padding:4px 0;color:#6b7280">GST</td><td align="right" style="padding:4px 0;color:#111827">${formatInr(doc.total_tax)}</td></tr>
+                <tr><td align="right" style="padding:8px 0 0;font-weight:bold;color:${GREEN};font-size:16px">Total</td><td align="right" style="padding:8px 0 0;font-weight:bold;color:${GREEN};font-size:16px">${formatInr(doc.grand_total)}</td></tr>
+              </table>`;
+
+// Shared body for "purchase / vendor invoice added or edited" alerts to admins.
+// doc: { kind, number, action ('created'|'updated'), actor, party, partyLabel, meta: [[label, value]], items, totals, changes: [text], notes, url }
+function adminDocumentEmail(doc) {
+  const verb = { created: 'added', updated: 'edited', cancelled: 'cancelled' }[doc.action] || 'edited';
+  const subject = `${doc.kind} ${doc.number} ${verb} by ${doc.actor} — ${formatInr(doc.totals.grand_total)} (${doc.party})`;
+  const body = row(`${eyebrow(`${doc.kind} ${verb}`, GREEN)}${heading(`${escapeHtml(doc.number)} · ${formatInr(doc.totals.grand_total)}`)}${paragraph(
+    `<strong style="color:#111827">${escapeHtml(doc.actor)}</strong> ${verb} this ${escapeHtml(doc.kind.toLowerCase())} for `
+    + `<strong style="color:#111827">${escapeHtml(doc.party)}</strong>${doc.partyLabel ? ` (${escapeHtml(doc.partyLabel)})` : ''}.`, 'margin:0')}`, '32px 32px 0')
+    + (doc.changes?.length ? row(`${sectionTitle('What changed')}<ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.7;color:#b45309">${doc.changes.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>`, '20px 32px 0') : '')
+    + row(detailTable(doc.meta.map(([label, value]) => [label, escapeHtml(value)])), '20px 32px 0')
+    + row(`${sectionTitle('Items')}${docItemsHtml(doc.items)}${docTotalsHtml(doc.totals)}`)
+    + (doc.notes ? row(addressBlock('Notes', escapeHtml(doc.notes))) : '')
+    + row(button(doc.url, 'Open in admin'), '28px 32px 0');
+  const footerNote = 'You get this because your admin role can view this section.';
+  const html = layout({ title: subject, preheader: `${doc.actor} ${verb} ${doc.number} for ${doc.party}.`, body, audience: 'team', footerNote });
+  const text = `${doc.kind} ${doc.number} ${verb} by ${doc.actor}\n${doc.partyLabel || 'Party'}: ${doc.party}\n`
+    + `${doc.changes?.length ? `\nWhat changed:\n${doc.changes.map((c) => `- ${c}`).join('\n')}\n` : ''}`
+    + `\n${doc.meta.map(([l, v]) => `${l}: ${v}`).join('\n')}\n\n`
+    + `${doc.items.map((i) => `${i.name} — ${i.quantity} × ${formatInr(i.unit_price)} = ${formatInr(i.line_total)}`).join('\n')}\n\n`
+    + `Total: ${formatInr(doc.totals.grand_total)} (GST ${formatInr(doc.totals.total_tax)})\n${doc.url}`;
+  return { subject, html, text };
+}
+
+module.exports = { otpEmail, orderPlacedEmail, newOrderAdminEmail, newServiceBookingAdminEmail, adminDocumentEmail };

@@ -2,9 +2,10 @@
 const ApiError = require('../../../utils/ApiError');
 const db = require('../../../config/db');
 const deviceRepository = require('./device.repository');
+const simRepository = require('../sim/sim.repository');
+const { addMonths, addDays, daysBetween, monthsLabel } = require('../../../utils/planDates');
 
 const STATUSES = ['not_activated', 'active', 'expiring', 'expired', 'deactivated', 'released'];
-const PLAN_YEARS = 1;
 
 // IMEIs can be added once the order is confirmed (the customer can no longer cancel it online).
 // Placed and cancelled orders may only have IMEIs removed (e.g. ones saved before this rule).
@@ -21,22 +22,6 @@ const deviceRules = (status, returnStatus = null) => {
     can_remove_devices: !returned && (ADD_STATUSES.includes(status) || REMOVE_ONLY_STATUSES.includes(status)),
   };
 };
-
-// 'YYYY-MM-DD' + n years; 29 Feb → 28 Feb in non-leap years.
-function addYears(date, years) {
-  const [y, m, d] = date.split('-').map(Number);
-  const target = new Date(Date.UTC(y + years, m - 1, d));
-  if (target.getUTCMonth() !== m - 1) target.setUTCDate(0);
-  return target.toISOString().slice(0, 10);
-}
-
-const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
-
-function addDays(date, days) {
-  const target = new Date(Date.parse(date));
-  target.setUTCDate(target.getUTCDate() + days);
-  return target.toISOString().slice(0, 10);
-}
 
 // Nests the customer like the order responses do.
 function format({ customer_id: id, customer_name: name, customer_email: email, customer_phone: phone, ...device }) {
@@ -91,7 +76,8 @@ function checkActivationDate(date, today) {
   if (date > today) throw ApiError.badRequest('Activation date can\'t be in the future', { activated_on: 'Can\'t be in the future' });
 }
 
-// First activation: vehicle number + activation date; the plan runs PLAN_YEARS from that date.
+// First activation: vehicle number + activation date; the customer's plan runs the device's plan_months (from the
+// order line's combination or set on the order's SIM Info tab) from that date. Needs a SIM in the device.
 function activate(id, { vehicle_number: vehicle, activated_on: activatedOn, note }, adminId) {
   return change(id, async (client, row) => {
     if (row.activated_on) throw ApiError.conflict('This device is already activated. Use Renew to extend its plan.');
@@ -100,8 +86,11 @@ function activate(id, { vehicle_number: vehicle, activated_on: activatedOn, note
         ? "This device's order is cancelled, so it can't be activated. Remove the IMEI from that order to reuse the device."
         : 'Confirm the order before activating its devices.');
     }
+    if (!row.sim_id) {
+      throw ApiError.badRequest("Add this device's SIM number on the order's SIM Info tab before activating it");
+    }
     checkActivationDate(activatedOn, row.today);
-    const expiresOn = addYears(activatedOn, PLAN_YEARS);
+    const expiresOn = addMonths(activatedOn, row.plan_months);
     await deviceRepository.update(client, id, { vehicle_number: vehicle, activated_on: activatedOn, expires_on: expiresOn }, adminId);
     await deviceRepository.addEvent(client, id, { event: 'activated', vehicleNumber: vehicle, newExpiresOn: expiresOn, note, adminId });
   });
@@ -140,15 +129,18 @@ function update(id, { vehicle_number: vehicle, activated_on: activatedOn, notes 
   });
 }
 
-// +1 year: from the current expiry while the plan is still running (no days lost), else from today.
-function renew(id, { note }, adminId) {
+// + months (default: the device's plan): from the current expiry while the plan is still running (no days
+// lost), else from today. This is the customer's plan; the SIM's recharge is tracked on the SIM.
+function renew(id, { months, note }, adminId) {
   return change(id, async (client, row) => {
     if (!row.activated_on) throw ApiError.badRequest('Activate the device before renewing it');
+    const length = months || row.plan_months;
     const from = row.expires_on >= row.today ? row.expires_on : row.today;
-    const expiresOn = addYears(from, PLAN_YEARS);
+    const expiresOn = addMonths(from, length);
     await deviceRepository.update(client, id, { expires_on: expiresOn }, adminId);
     await deviceRepository.addEvent(client, id, {
-      event: 'renewed', vehicleNumber: row.vehicle_number, oldExpiresOn: row.expires_on, newExpiresOn: expiresOn, note, adminId,
+      event: 'renewed', vehicleNumber: row.vehicle_number, oldExpiresOn: row.expires_on, newExpiresOn: expiresOn,
+      note: [monthsLabel(length), note].filter(Boolean).join(' — '), adminId,
     });
   });
 }
@@ -181,7 +173,9 @@ async function saveForOrder(order, orderItems, items, adminId) {
   items.forEach((item, i) => {
     const line = lines.get(item.order_item_id);
     if (!line) errors[`items.${i}.order_item_id`] = 'Not an item of this order';
-    else if (item.imeis.length > line.quantity) {
+    else if (!line.is_device && item.imeis.length) {
+      errors[`items.${i}.imeis`] = `${line.product_name} is not a tracking device, so it has no IMEI`;
+    } else if (item.imeis.length > line.quantity) {
       errors[`items.${i}.imeis`] = `Only ${line.quantity} IMEI${line.quantity === 1 ? '' : 's'} allowed for this item (quantity ${line.quantity})`;
     }
   });
@@ -225,12 +219,88 @@ async function saveForOrder(order, orderItems, items, adminId) {
   return listForOrder(order.id);
 }
 
-// Units of the order that still have no IMEI: { missing, units }.
+// SIM Info tab: puts a SIM from stock into each saved device and sets the customer's plan length.
+// devices: [{ id, sim_number (null = take the SIM out), plan_months }] — normalized, format-checked and unique
+// within the request; devices not listed are left unchanged.
+//   - The SIM must be in the SIM list (bulk-added on the SIM Cards page), not blocked, and not in a device of
+//     another order. Moving SIMs between devices of this order in one save is fine.
+//   - Before activation a change is a correction; after activation it is a swap (the old SIM goes back to stock
+//     and the swap is recorded). An activated device keeps a SIM: swap it, don't remove it.
+//   - The plan is fixed once activated (renewals choose their own length).
+async function saveSimsForOrder(order, devices, adminId) {
+  const rules = deviceRules(order.status, order.return_status);
+  if (!rules.can_edit_devices) throw ApiError.badRequest('SIM details can be entered once the order is confirmed');
+  const errors = {};
+  const requestIds = new Set(devices.map((d) => d.id));
+  const sims = new Map((await simRepository.findByNumbers(devices.map((d) => d.sim_number).filter(Boolean)))
+    .map((row) => [row.sim_number, row]));
+  devices.forEach((d, i) => {
+    if (!d.sim_number) return;
+    const sim = sims.get(d.sim_number);
+    const key = `devices.${i}.sim_number`;
+    if (!sim) errors[key] = 'Not in the SIM list — add it on the SIM Cards page first';
+    else if (sim.is_blocked) errors[key] = 'This SIM is blocked';
+    else if (sim.device_id && Number(sim.device_id) !== d.id) {
+      if (Number(sim.order_id) !== order.id) errors[key] = `In use in IMEI ${sim.imei} on order ${sim.order_no}`;
+      else if (!requestIds.has(Number(sim.device_id))) errors[key] = `Already in IMEI ${sim.imei} on this order — take it out there first`;
+    }
+  });
+  if (Object.keys(errors).length) throw ApiError.conflict("Some SIMs can't be used", errors);
+
+  await db.withTransaction(async (client) => {
+    const current = new Map((await deviceRepository.lockByOrder(client, order.id)).map((row) => [Number(row.id), row]));
+    const changes = [];
+    devices.forEach((d, i) => {
+      const row = current.get(d.id);
+      if (!row) {
+        errors[`devices.${i}.id`] = 'Not a current device of this order — reload the page';
+        return;
+      }
+      const change = {};
+      if (d.sim_number !== (row.sim_number || null)) {
+        if (row.activated_on && !d.sim_number) errors[`devices.${i}.sim_number`] = 'An activated device needs a SIM — enter the new SIM number';
+        else change.simId = d.sim_number ? Number(sims.get(d.sim_number).id) : null;
+      }
+      if (d.plan_months !== row.plan_months) {
+        if (row.activated_on) errors[`devices.${i}.plan_months`] = 'Already activated — the plan is fixed; renew on the Devices page to extend it';
+        else change.plan_months = d.plan_months;
+      }
+      if (Object.keys(change).length) changes.push({ row, change, newSim: d.sim_number });
+    });
+    if (Object.keys(errors).length) throw ApiError.badRequest('Validation failed', errors);
+
+    // Take every outgoing SIM out first, so SIMs can move between devices of this order.
+    for (const { row, change } of changes) {
+      if (change.simId === undefined || !row.sim_id) continue;
+      await simRepository.closeAssignment(client, row.id, row.activated_on ? 'swapped' : 'corrected', adminId);
+      await deviceRepository.update(client, row.id, { sim_id: null }, adminId);
+    }
+    for (const { row, change, newSim } of changes) {
+      const { simId, ...rest } = change;
+      if (simId) {
+        await deviceRepository.update(client, row.id, { sim_id: simId }, adminId);
+        await simRepository.openAssignment(client, simId, row.id, adminId);
+      }
+      if (Object.keys(rest).length) await deviceRepository.update(client, row.id, rest, adminId);
+      if (row.activated_on && simId !== undefined) {
+        await deviceRepository.addEvent(client, row.id, {
+          event: 'sim_changed', vehicleNumber: row.vehicle_number, note: `SIM ${row.sim_number || '—'} → ${newSim}`, adminId,
+        });
+      }
+    }
+  });
+  return listForOrder(order.id);
+}
+
+// Tracking-device units of the order still without an IMEI (missing) or without a SIM (missingSims, which
+// includes units with no IMEI yet): { missing, missingSims, units }. Accessory lines don't count.
 async function missingImeis(orderId, orderItems) {
-  const counts = new Map((await deviceRepository.countCurrentByItem(orderId)).map((r) => [r.order_item_id, r.total]));
-  const units = orderItems.reduce((n, item) => n + item.quantity, 0);
-  const missing = orderItems.reduce((n, item) => n + Math.max(0, item.quantity - (counts.get(item.id) || 0)), 0);
-  return { missing, units };
+  const counts = new Map((await deviceRepository.countCurrentByItem(orderId)).map((r) => [r.order_item_id, r]));
+  const deviceLines = orderItems.filter((item) => item.is_device);
+  const units = deviceLines.reduce((n, item) => n + item.quantity, 0);
+  const missing = deviceLines.reduce((n, item) => n + Math.max(0, item.quantity - (counts.get(item.id)?.total || 0)), 0);
+  const missingSims = deviceLines.reduce((n, item) => n + Math.max(0, item.quantity - (counts.get(item.id)?.with_sim || 0)), 0);
+  return { missing, missingSims, units };
 }
 
 // Called after an order is cancelled (by the customer or an admin): frees every IMEI that isn't activated
@@ -246,6 +316,6 @@ async function releaseForCancelledOrder(orderId) {
 }
 
 module.exports = {
-  STATUSES, deviceRules, list, summary, getById, activate, update, renew, setStatus, listForOrder, saveForOrder,
+  STATUSES, deviceRules, list, summary, getById, activate, update, renew, setStatus, listForOrder, saveForOrder, saveSimsForOrder,
   missingImeis, releaseForCancelledOrder,
 };

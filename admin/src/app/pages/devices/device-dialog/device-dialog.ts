@@ -3,7 +3,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { startWith } from 'rxjs';
-import { Device, VEHICLE_PATTERN, normalizeVehicle } from '../../../core/models/device.model';
+import { Device, VEHICLE_PATTERN, normalizeVehicle, planLabel } from '../../../core/models/device.model';
 import { ApiResponse } from '../../../core/models/api.model';
 import { DeviceService } from '../../../core/services/device.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -19,11 +19,11 @@ export interface DeviceDialogData {
   mode: DeviceDialogMode;
 }
 
-// 'YYYY-MM-DD' + n years (29 Feb → 28 Feb), same as the API.
-function addYears(date: string, years: number): string {
+// 'YYYY-MM-DD' + n months (31 Jan + 1 → 28/29 Feb), same as the API.
+function addMonths(date: string, months: number): string {
   const [y, m, d] = date.split('-').map(Number);
-  const target = new Date(Date.UTC(y + years, m - 1, d));
-  if (target.getUTCMonth() !== m - 1) target.setUTCDate(0);
+  const target = new Date(Date.UTC(y, m - 1 + months, d));
+  if (target.getUTCDate() !== d) target.setUTCDate(0);
   return target.toISOString().slice(0, 10);
 }
 
@@ -52,6 +52,17 @@ const TITLES: Record<DeviceDialogMode, string> = {
         IMEI <span class="font-mono text-gray-700">{{ d.imei }}</span> · {{ d.product_name }}{{ d.variant_label ? ' · ' + d.variant_label : '' }}
       </p>
       <p class="text-[14px] text-gray-500">{{ d.order_no }} · {{ d.customer.name }}</p>
+      <p class="text-[14px] text-gray-500">
+        SIM <span class="font-mono text-gray-700">{{ d.sim_number || '—' }}</span>{{ d.sim_operator ? ' · ' + d.sim_operator : '' }} · {{ planLabel(d.plan_months) }} plan
+        @if (d.sim_number) {
+          <span class="block text-[13px]">SIM recharge: {{ d.sim_recharge_expires_on ? 'till ' + formatIsoDate(d.sim_recharge_expires_on) : 'not recharged yet' }}</span>
+        }
+      </p>
+      @if (mode === 'activate' && !d.sim_number) {
+        <p class="mt-3 rounded-md bg-amber-50 px-4 py-3 text-[14px] text-amber-800">
+          This device has no SIM yet. Add its SIM number on the order's SIM Info tab first — activation needs it.
+        </p>
+      }
 
       @if (mode === 'activate' || mode === 'edit') {
         <label for="device-vehicle" class="mt-5 mb-1.5 block text-[15px] text-gray-700">Vehicle number</label>
@@ -82,15 +93,33 @@ const TITLES: Record<DeviceDialogMode, string> = {
         }
       }
 
+      @if (mode === 'renew') {
+        <p class="mt-5 mb-1.5 text-[15px] text-gray-700">Renew for</p>
+        <div class="flex gap-2" role="radiogroup" aria-label="Renewal length">
+          @for (y of renewOptions; track y) {
+            <button
+              type="button"
+              role="radio"
+              [attr.aria-checked]="renewMonths() === y"
+              (click)="renewMonths.set(y)"
+              class="h-[40px] rounded-md border px-4 text-[14px] font-medium transition"
+              [class]="renewMonths() === y ? 'border-brand-500 bg-brand-50 text-brand-600' : 'border-gray-300 text-gray-600 hover:bg-gray-50'"
+            >
+              {{ planLabel(y) }}
+            </button>
+          }
+        </div>
+      }
+
       @if (mode === 'activate' || mode === 'edit' || mode === 'renew') {
         <div class="mt-4 rounded-md bg-brand-50 px-4 py-3 text-[14px] text-gray-700">
           @if (mode === 'renew') {
             Valid till <strong>{{ formatIsoDate(d.expires_on) }}</strong> → <strong class="text-brand-600">{{ formatIsoDate(newExpiry()) }}</strong>
             <span class="block text-[13px] text-gray-500">
-              {{ (d.days_left ?? 0) >= 0 ? 'One year is added to the current expiry, so no days are lost.' : 'Already expired, so the new year starts today.' }}
+              {{ (d.days_left ?? 0) >= 0 ? 'Added to the current expiry, so no days are lost.' : 'Already expired, so the new plan starts today.' }}
             </span>
           } @else if (newExpiry()) {
-            1-year plan, valid till <strong class="text-brand-600">{{ formatIsoDate(newExpiry()) }}</strong>
+            {{ planLabel(d.plan_months) }} plan, valid till <strong class="text-brand-600">{{ formatIsoDate(newExpiry()) }}</strong>
           } @else {
             Pick the activation date to see the expiry.
           }
@@ -139,7 +168,14 @@ export class DeviceDialog {
   protected readonly d = this.data.device;
   protected readonly mode = this.data.mode;
   protected readonly title = TITLES[this.mode];
-  protected readonly buttonText = { activate: 'Activate', edit: 'Save', renew: 'Renew 1 Year', deactivate: 'Deactivate', reactivate: 'Reactivate' }[this.mode];
+  // Renewal length (months); starts at the plan the device was bought with.
+  protected readonly renewMonths = signal(this.data.device.plan_months || 12);
+  protected readonly renewOptions = [...new Set([6, 12, 24, this.data.device.plan_months || 12])].sort((a, b) => a - b);
+  protected readonly planLabel = planLabel;
+  protected get buttonText(): string {
+    if (this.mode === 'renew') return `Renew ${planLabel(this.renewMonths())}`;
+    return { activate: 'Activate', edit: 'Save', deactivate: 'Deactivate', reactivate: 'Reactivate' }[this.mode];
+  }
   protected readonly today = todayIso();
   protected readonly FIELD_BASE = FIELD_BASE;
   protected readonly fieldState = fieldState;
@@ -170,7 +206,7 @@ export class DeviceDialog {
   protected readonly newExpiry = computed(() => {
     if (this.mode === 'renew') {
       const running = (this.d.days_left ?? -1) >= 0 && this.d.expires_on;
-      return addYears(running ? this.d.expires_on! : this.today, 1);
+      return addMonths(running ? this.d.expires_on! : this.today, this.renewMonths());
     }
     const date = this.activatedOn();
     if (!date) return null;
@@ -178,7 +214,7 @@ export class DeviceDialog {
     if (this.mode === 'edit' && this.d.activated_on && this.d.expires_on) {
       return addDays(this.d.expires_on, Math.round((Date.parse(date) - Date.parse(this.d.activated_on)) / 86400000));
     }
-    return addYears(date, 1);
+    return addMonths(date, this.d.plan_months || 12);
   });
 
   protected tidyVehicle(): void {
@@ -216,7 +252,7 @@ export class DeviceDialog {
         request = this.deviceService.update(this.d.id, { vehicle_number: vehicle, activated_on: v.activated_on, notes: v.notes.trim() || null });
         break;
       case 'renew':
-        request = this.deviceService.renew(this.d.id, note);
+        request = this.deviceService.renew(this.d.id, this.renewMonths(), note);
         break;
       default:
         request = this.deviceService.setStatus(this.d.id, this.mode === 'reactivate', note);

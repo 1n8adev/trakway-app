@@ -10,6 +10,7 @@ const MODULES = [
   { key: 'attributes', label: 'Attributes', group: 'Catalog', actions: ALL },
   { key: 'orders', label: 'Orders (incl. IMEIs, returns, refunds)', group: 'Sales', actions: ['view', 'edit'] },
   { key: 'devices', label: 'Devices (IMEI activation / renewal)', group: 'Sales', actions: ['view', 'edit'] },
+  { key: 'sims', label: 'SIM Cards (stock, recharges, block; create = add SIMs / record recharges)', group: 'Sales', actions: ALL },
   { key: 'coupons', label: 'Coupons', group: 'Sales', actions: ALL },
   { key: 'vendors', label: 'Vendors', group: 'Vendor Sales', actions: ALL },
   { key: 'vendor_invoices', label: 'Vendor Invoices (incl. payments)', group: 'Vendor Sales', actions: ALL },

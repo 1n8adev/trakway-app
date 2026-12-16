@@ -7,6 +7,7 @@ const { renderVendorInvoicePdf } = require('./vendor-invoice.pdf');
 const settingService = require('../setting/setting.service');
 const stockRepository = require('../stock/stock.repository');
 const { GST_RATES, PAYMENT_METHODS } = require('./vendor-invoice.validation');
+const historyRepository = require('../history/history.repository');
 
 const PAYMENT_METHOD_LABELS = {
   bank_transfer: 'Bank transfer',
@@ -94,13 +95,15 @@ async function findOrFail(id) {
 // Invoice with items, payments and the GST summary.
 async function getById(id) {
   const invoice = await findOrFail(id);
-  const [items, payments] = await Promise.all([
+  const [items, payments, history] = await Promise.all([
     vendorInvoiceRepository.findItems(id),
     vendorInvoiceRepository.findPayments(id),
+    historyRepository.list('vendor_invoice', id),
   ]);
   return {
     ...invoice,
     items,
+    history,
     payments: payments.map((p) => ({ ...p, method_label: methodLabel(p.method) })),
     tax_summary: taxByRate(items, invoice.intra_state),
   };
@@ -289,7 +292,11 @@ async function getPdf(id) {
   return { filename: `${label}-${invoice.invoice_no.replace(/\//g, '-')}.pdf`, pdf };
 }
 
+// Edit history, newest first (written by notify/admin-notify.js on create / update / cancel).
+const history = (id) => historyRepository.list('vendor_invoice', id);
+
 module.exports = {
+  history,
   list,
   summary,
   options,

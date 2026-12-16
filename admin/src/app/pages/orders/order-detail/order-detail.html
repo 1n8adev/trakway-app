@@ -56,8 +56,8 @@
           <button
             type="button"
             (click)="changeStatus(s)"
-            [disabled]="!!statusBusy() || (s === 'shipped' && !!order()?.imeis_missing)"
-            [title]="s === 'shipped' && order()?.imeis_missing ? 'Enter every IMEI first' : ''"
+            [disabled]="!!statusBusy() || (s === 'shipped' && (!!order()?.imeis_missing || !!order()?.sims_missing))"
+            [title]="s === 'shipped' && order()?.imeis_missing ? 'Enter every IMEI first' : s === 'shipped' && order()?.sims_missing ? 'Enter every SIM number first' : ''"
             class="flex h-[42px] items-center gap-2 rounded-md bg-gradient-to-r from-brand-600 to-brand-500 px-5 text-[15px] font-medium text-white shadow-[0_2px_6px_rgba(231,95,0,0.35)] transition hover:brightness-105 focus-visible:ring-4 focus-visible:ring-brand-600/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70"
           >
             @if (statusBusy() === s) {
@@ -78,6 +78,12 @@
     @if (o.next_statuses.includes('shipped') && o.imeis_missing) {
       <p class="w-full text-right text-[13px] text-amber-700">
         Enter {{ o.imeis_missing }} more IMEI{{ o.imeis_missing === 1 ? '' : 's' }} below before shipping.
+      </p>
+    } @else if (o.can_edit_devices && o.sims_missing) {
+      <p class="w-full text-right text-[13px] text-amber-700">
+        {{ o.sims_missing }} device{{ o.sims_missing === 1 ? ' has' : 's have' }} no SIM yet — add {{ o.sims_missing === 1 ? 'it' : 'them' }} on the
+        <button type="button" (click)="deviceTab.set('sim')" class="font-medium underline hover:text-amber-800">SIM Info tab</button>
+        before {{ o.next_statuses.includes('shipped') ? 'shipping' : 'activating' }}.
       </p>
     }
   }
@@ -219,6 +225,9 @@
                         @if (item.sku) {
                           <span class="block font-mono text-[12px] text-gray-400">SKU {{ item.sku }}</span>
                         }
+                        @if (item.is_device === false) {
+                          <span class="mt-0.5 inline-block rounded bg-gray-100 px-1.5 py-0.5 text-[12px] font-medium text-gray-600">Accessory · no IMEI</span>
+                        }
                       </span>
                     </div>
                   </td>
@@ -290,9 +299,41 @@
         </dl>
       </section>
 
-      <!-- IMEI numbers: one box per unit -->
-      @if (o.can_edit_devices || imeiCount().saved || o.status === 'placed' || hasReleased()) {
+      <!-- Devices: IMEI numbers (one box per unit) and SIM Info (SIM + recharge plan per saved IMEI) -->
+      @if ((deviceItems().length && (o.can_edit_devices || imeiCount().saved || o.status === 'placed')) || hasReleased()) {
         <section class="overflow-hidden rounded-md bg-white shadow-[0_2px_8px_rgba(47,43,61,0.12)]">
+          <div class="flex gap-1 border-b border-gray-200 px-4 pt-2" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="deviceTab() === 'imei'"
+              (click)="deviceTab.set('imei')"
+              class="-mb-px border-b-2 px-4 py-2.5 text-[15px] font-medium transition"
+              [class]="deviceTab() === 'imei' ? 'border-brand-500 text-brand-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+            >
+              IMEI Numbers
+              <span class="ml-1 rounded-full px-2 py-0.5 text-[12px]" [class]="imeiCount().saved === imeiCount().units ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'">
+                {{ imeiCount().saved }} / {{ imeiCount().units }}
+              </span>
+              @if (imeiDirty()) { <span class="ml-1 text-amber-500" title="Unsaved changes">●</span> }
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="deviceTab() === 'sim'"
+              (click)="deviceTab.set('sim')"
+              class="-mb-px border-b-2 px-4 py-2.5 text-[15px] font-medium transition"
+              [class]="deviceTab() === 'sim' ? 'border-brand-500 text-brand-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+            >
+              SIM Info
+              <span class="ml-1 rounded-full px-2 py-0.5 text-[12px]" [class]="simCount().devices && simCount().saved === imeiCount().units ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'">
+                {{ simCount().saved }} / {{ imeiCount().units }}
+              </span>
+              @if (simDirty()) { <span class="ml-1 text-amber-500" title="Unsaved changes">●</span> }
+            </button>
+          </div>
+
+          @if (deviceTab() === 'imei') {
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-6 py-4">
             <div>
               <h2 class="text-[16px] font-semibold text-gray-800">IMEI Numbers</h2>
@@ -333,7 +374,7 @@
 
           @if (o.can_edit_devices || imeiCount().saved) {
           <div class="divide-y divide-gray-100">
-            @for (item of o.items ?? []; track item.id) {
+            @for (item of deviceItems(); track item.id) {
               <div class="px-6 py-4">
                 <p class="mb-3 text-[15px] font-medium text-gray-800">
                   {{ item.product_name }}
@@ -402,6 +443,153 @@
             <p class="border-t border-gray-100 px-6 py-3 text-[13px] text-gray-400">
               Tip: paste a list of IMEIs (or scan them one after another) to fill several boxes at once. Activated devices can't be removed here.
             </p>
+          }
+          } @else {
+          <!-- SIM Info: map a SIM card and recharge plan to each saved IMEI -->
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-6 py-4">
+            <div>
+              <h2 class="text-[16px] font-semibold text-gray-800">SIM Info</h2>
+              <p class="text-[13px] text-gray-500">
+                @if (!simRows().length) {
+                  Save the IMEI numbers first — each saved IMEI gets a row here.
+                } @else {
+                  {{ simCount().saved }} of {{ simCount().devices }} devices have a SIM · a device can be activated once its SIM is saved; its plan runs from the activation date.
+                }
+              </p>
+            </div>
+            @if (simDirty()) {
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  (click)="resetSims()"
+                  [disabled]="simSaving()"
+                  class="h-[38px] rounded-md bg-red-50 px-4 text-[14px] font-medium text-red-500 transition hover:bg-red-100 disabled:opacity-50"
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  (click)="saveSims()"
+                  [disabled]="simSaving()"
+                  class="h-[38px] rounded-md bg-gradient-to-r from-brand-600 to-brand-500 px-4 text-[14px] font-medium text-white transition hover:brightness-105 disabled:opacity-60"
+                >
+                  {{ simSaving() ? 'Saving…' : 'Save SIM Info' }}
+                </button>
+              </div>
+            }
+          </div>
+
+          @if (simRows().length) {
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[860px] text-left text-[14px]">
+                <thead class="bg-gray-50 text-[13px] text-gray-500">
+                  <tr>
+                    <th class="px-6 py-2.5 font-medium">Unit / IMEI</th>
+                    <th class="px-3 py-2.5 font-medium">SIM number (ICCID)</th>
+                    <th class="px-3 py-2.5 font-medium">SIM details</th>
+                    <th class="px-3 py-2.5 font-medium">Customer plan</th>
+                    <th class="px-6 py-2.5 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                  @for (row of simRows(); track row.device.id; let i = $index) {
+                    @if (row.unit === 1) {
+                      <tr class="bg-gray-50/60">
+                        <td colspan="5" class="px-6 py-2 text-[13px] text-gray-600">
+                          <span class="font-medium text-gray-800">{{ row.item.product_name }}</span>
+                          @if (row.item.variant_label) { <span> · {{ row.item.variant_label }}</span> }
+                          <span class="text-gray-400"> × {{ row.item.quantity }}</span>
+                          @if (o.can_edit_devices) {
+                            <span class="ml-3 text-gray-400">Set plan for this line:</span>
+                            @for (y of [6, 12, 24]; track y) {
+                              <button type="button" (click)="applyPlanToLine(row.item, y)" class="ml-2 font-medium text-brand-500 hover:underline">{{ planLabel(y) }}</button>
+                            }
+                          }
+                        </td>
+                      </tr>
+                    }
+                    @let x = simDraft()[row.device.id];
+                    @let locked = !o.can_edit_devices;
+                    <tr class="align-top">
+                      <td class="px-6 py-3">
+                        <p class="text-[13px] text-gray-500">Unit {{ row.unit }}</p>
+                        <p class="font-mono text-gray-800">{{ row.device.imei }}</p>
+                      </td>
+                      <td class="px-3 py-3">
+                        <input
+                          type="text"
+                          inputmode="numeric"
+                          autocomplete="off"
+                          maxlength="20"
+                          placeholder="19–20 digit SIM number"
+                          [attr.aria-label]="'SIM number for IMEI ' + row.device.imei"
+                          [value]="x?.sim ?? ''"
+                          (input)="setSimField(row.device.id, 'sim', $any($event.target).value)"
+                          (paste)="pasteSims(i, $event)"
+                          [readonly]="locked"
+                          class="h-[40px] w-[230px] px-3 font-mono tracking-wide"
+                          [class]="FIELD_BASE + ' ' + fieldState(simInvalid(row.device.id)) + (locked ? ' bg-gray-50 text-gray-500' : '')"
+                        />
+                        @if (simErrors()[row.device.id + '.sim']; as err) {
+                          <p class="mt-1 max-w-[260px] text-[13px] text-red-600">{{ err }}</p>
+                        }
+                      </td>
+                      <td class="px-3 py-3">
+                        <!-- From the SIM list (shown for the saved SIM; a new number shows its details after saving). -->
+                        @if (row.device.sim_number && x?.sim === row.device.sim_number) {
+                          <p class="text-gray-800">{{ row.device.sim_operator }}{{ row.device.sim_mobile_number ? ' · ' + row.device.sim_mobile_number : '' }}</p>
+                          @if (row.device.sim_recharge_expires_on) {
+                            <p class="text-[13px]" [class]="(row.device.sim_days_left ?? 0) < 0 ? 'text-red-600' : (row.device.sim_days_left ?? 99) <= 30 ? 'text-amber-700' : 'text-gray-500'">
+                              Recharge till {{ formatIsoDate(row.device.sim_recharge_expires_on) }}
+                            </p>
+                          } @else {
+                            <p class="text-[13px] text-amber-700">Not recharged yet</p>
+                          }
+                        } @else if (x?.sim) {
+                          <p class="text-[13px] text-gray-400">Shown after saving</p>
+                        } @else {
+                          <span class="text-gray-400">—</span>
+                        }
+                      </td>
+                      <td class="px-3 py-3">
+                        <select
+                          [attr.aria-label]="'Customer plan for IMEI ' + row.device.imei"
+                          [value]="x?.plan ?? row.device.plan_months"
+                          (change)="setSimField(row.device.id, 'plan', $any($event.target).value)"
+                          [disabled]="locked || !!row.device.activated_on"
+                          class="h-[40px] w-[120px] px-3"
+                          [class]="FIELD_BASE + ' ' + fieldState(!!simErrors()[row.device.id + '.plan'])"
+                        >
+                          @for (y of planOptions(x?.plan ?? row.device.plan_months); track y) {
+                            <option [value]="y" [selected]="(x?.plan ?? row.device.plan_months) === y">{{ planLabel(y) }}</option>
+                          }
+                        </select>
+                        @if (simErrors()[row.device.id + '.plan']; as err) {
+                          <p class="mt-1 max-w-[200px] text-[13px] text-red-600">{{ err }}</p>
+                        } @else if (row.device.activated_on) {
+                          <p class="mt-1 text-[12px] text-gray-400">Fixed after activation</p>
+                        }
+                      </td>
+                      <td class="px-6 py-3">
+                        <span class="rounded px-2 py-0.5 text-[12px] font-medium" [class]="DEVICE_BADGE[row.device.status]">{{ DEVICE_LABEL[row.device.status] }}</span>
+                        @if (row.device.activated_on) {
+                          <p class="mt-1 text-[13px] text-gray-500">{{ row.device.vehicle_number }} · till {{ formatIsoDate(row.device.expires_on) }}</p>
+                        } @else if (!row.device.sim_number) {
+                          <p class="mt-1 text-[13px] text-amber-600">Needs a SIM to activate</p>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (o.can_edit_devices) {
+              <p class="border-t border-gray-100 px-6 py-3 text-[13px] text-gray-400">
+                Tip: paste a list of SIM numbers (or scan them one after another) to fill several rows at once. SIMs must be in the <a routerLink="/sims" class="font-medium text-brand-500 hover:underline">SIM Cards</a> list. The customer plan comes from the order's combination (e.g. "2 Years"); change it here before activation if needed. Changing the SIM of an activated device is recorded as a swap.
+                Activate devices on the <a routerLink="/devices" [queryParams]="{ search: o.order_no }" class="font-medium text-brand-500 hover:underline">Devices page</a>.
+              </p>
+            }
+          }
           }
         </section>
       }

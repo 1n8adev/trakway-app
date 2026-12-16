@@ -366,4 +366,9 @@
   @if (activeTab() === 'payments' && purchase(); as p) {
     <app-purchase-payments class="block" [purchase]="p" (changed)="purchase.set($event)" />
   }
+
+  <!-- Tab 3: edit history (saved purchases only) -->
+  @if (activeTab() === 'history' && purchase(); as p) {
+    <app-edit-history class="block" [entries]="p.history ?? []" />
+  }
 }

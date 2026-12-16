@@ -25,7 +25,7 @@ import {
 } from '../../../core/models/order.model';
 import { ConfirmDialog, ConfirmDialogData } from '../../../shared/confirm-dialog/confirm-dialog';
 import { ReturnDialog, ReturnDialogData, ReturnDialogMode } from '../return-dialog/return-dialog';
-import { DEVICE_STATUS_BADGE, DEVICE_STATUS_LABEL, OrderDevice } from '../../../core/models/device.model';
+import { DEVICE_STATUS_BADGE, DEVICE_STATUS_LABEL, OrderDevice, PLAN_MONTHS, normalizeSim, planLabel } from '../../../core/models/device.model';
 import { OrderService } from '../../../core/services/order.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { assetUrl } from '../../../core/utils/asset-url';
@@ -34,6 +34,19 @@ import { blobErrorMessage, fileNameFrom, saveBlob } from '../../../core/utils/do
 import { rupees } from '../../../core/utils/pricing';
 import { FIELD_BASE, fieldState } from '../../../core/utils/ui';
 import { askStatusChange } from '../order-actions';
+
+// One editable row of the SIM Info tab (a saved device of the order).
+interface SimDraft {
+  sim: string;
+  // Customer plan in months.
+  plan: number;
+}
+
+interface SimRow {
+  device: OrderDevice;
+  item: OrderItem;
+  unit: number;
+}
 
 interface TimelineStep {
   label: string;
@@ -76,6 +89,8 @@ export class OrderDetail {
   protected readonly DEVICE_LABEL = DEVICE_STATUS_LABEL;
   protected readonly DEVICE_BADGE = DEVICE_STATUS_BADGE;
   protected readonly formatIsoDate = formatIsoDate;
+  protected readonly PLAN_MONTHS = PLAN_MONTHS;
+  protected readonly planLabel = planLabel;
 
   protected readonly order = signal<Order | null>(null);
   protected readonly loading = signal(true);
@@ -97,15 +112,41 @@ export class OrderDetail {
   protected readonly imeiSaving = signal(false);
   protected readonly imeiDirty = computed(() => {
     const draft = this.imeiDraft();
-    return (this.order()?.items ?? []).some((item) => {
+    return this.deviceItems().some((item) => {
       const saved = (item.devices ?? []).map((d) => d.imei).sort().join(',');
       return (draft[item.id] ?? []).filter(Boolean).sort().join(',') !== saved;
     });
   });
+  // Order lines that are tracking devices; accessory lines have no IMEI / SIM.
+  protected readonly deviceItems = computed(() => (this.order()?.items ?? []).filter((item) => item.is_device !== false));
   protected readonly hasReleased = computed(() => (this.order()?.items ?? []).some((i) => i.released_devices?.length));
   protected readonly imeiCount = computed(() => {
-    const items = this.order()?.items ?? [];
+    const items = this.deviceItems();
     return { saved: items.reduce((n, i) => n + (i.devices?.length ?? 0), 0), units: items.reduce((n, i) => n + i.quantity, 0) };
+  });
+
+  // Devices card tabs: IMEI numbers, then SIM Info (one row per saved IMEI).
+  protected readonly deviceTab = signal<'imei' | 'sim'>('imei');
+  // SIM Info rows, in IMEI order: line by line, unit by unit.
+  protected readonly simRows = computed<SimRow[]>(() =>
+    this.deviceItems().flatMap((item) => (item.devices ?? []).map((device, i) => ({ device, item, unit: i + 1 }))),
+  );
+  // Keyed by device id.
+  protected readonly simDraft = signal<Record<number, SimDraft>>({});
+  // Keys: "<deviceId>.sim" / "<deviceId>.plan".
+  protected readonly simErrors = signal<Record<string, string>>({});
+  protected readonly simSaving = signal(false);
+  protected readonly simChanged = computed(() => {
+    const draft = this.simDraft();
+    return this.simRows().filter(({ device: d }) => {
+      const x = draft[d.id];
+      return x && (x.sim !== (d.sim_number ?? '') || x.plan !== d.plan_months);
+    });
+  });
+  protected readonly simDirty = computed(() => this.simChanged().length > 0);
+  protected readonly simCount = computed(() => {
+    const rows = this.simRows();
+    return { saved: rows.filter((r) => r.device.sim_number).length, devices: rows.length };
   });
 
   protected readonly notes = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(this.maxNotes)] });
@@ -422,7 +463,7 @@ export class OrderDetail {
     const order = this.order();
     if (!order || this.imeiSaving()) return;
     const draft = this.imeiDraft();
-    const items = (order.items ?? []).map((item) => {
+    const items = this.deviceItems().map((item) => {
       const boxes = draft[item.id] ?? [];
       const filled = boxes.map((value, box) => ({ value, box })).filter((b) => b.value);
       return { item, filled };
@@ -443,6 +484,7 @@ export class OrderDetail {
         this.toast.success(res.message);
         this.order.set(res.data);
         this.resetImeis(res.data);
+        this.resetSims(res.data);
       },
       error: (err) => {
         this.imeiSaving.set(false);
@@ -464,7 +506,7 @@ export class OrderDetail {
   protected resetImeis(order = this.order()): void {
     if (!order) return;
     const draft: Record<number, string[]> = {};
-    for (const item of order.items ?? []) {
+    for (const item of (order.items ?? []).filter((i) => i.is_device !== false)) {
       const saved = (item.devices ?? []).map((d) => d.imei);
       draft[item.id] = Array.from({ length: Math.max(item.quantity, saved.length) }, (_, i) => saved[i] ?? '');
     }
@@ -479,13 +521,117 @@ export class OrderDetail {
     this.imeiErrors.set(rest);
   }
 
+  // ---- SIM Info ----
+
+  protected setSimField(deviceId: number, field: keyof SimDraft, value: string): void {
+    const next = field === 'sim' ? normalizeSim(value).slice(0, 20) : Number(value);
+    this.simDraft.update((draft) => ({ ...draft, [deviceId]: { ...draft[deviceId], [field]: next } }));
+    this.clearSimError(deviceId, field);
+  }
+
+  // Pasting a list of SIM numbers fills this row and the rows after it (scanner friendly).
+  protected pasteSims(index: number, event: ClipboardEvent): void {
+    const values = (event.clipboardData?.getData('text') ?? '').split(/[\s,;]+/).map(normalizeSim).filter(Boolean);
+    if (values.length < 2) return;
+    event.preventDefault();
+    const rows = this.simRows();
+    let next = 0;
+    for (let i = index; i < rows.length && next < values.length; i++) this.setSimField(rows[i].device.id, 'sim', values[next++]);
+    if (next < values.length) this.toast.error(`Only ${next} of ${values.length} pasted SIM numbers fit in the rows below`);
+  }
+
+  // Plan dropdown: the usual lengths, plus the device's own if it is unusual (e.g. 18 months from a combination).
+  protected planOptions(current: number): number[] {
+    return PLAN_MONTHS.includes(current) ? PLAN_MONTHS : [...PLAN_MONTHS, current].sort((a, b) => a - b);
+  }
+
+  // The same plan (months) for every not-yet-activated device of one order line.
+  protected applyPlanToLine(item: OrderItem, plan: number): void {
+    for (const { device } of this.simRows().filter((r) => r.item.id === item.id && !r.device.activated_on)) {
+      this.setSimField(device.id, 'plan', String(plan));
+    }
+  }
+
+  protected simInvalid(deviceId: number): boolean {
+    const sim = this.simDraft()[deviceId]?.sim ?? '';
+    return !!this.simErrors()[`${deviceId}.sim`] || (sim.length > 0 && sim.length < 19);
+  }
+
+  protected saveSims(): void {
+    const order = this.order();
+    const changed = this.simChanged();
+    if (!order || this.simSaving() || !changed.length) return;
+    const draft = this.simDraft();
+    const errors: Record<string, string> = {};
+    const seen = new Map<string, number>();
+    const changedIds = new Set(changed.map((r) => r.device.id));
+    for (const { device, unit } of this.simRows()) {
+      const sim = draft[device.id]?.sim ?? '';
+      if (!sim) {
+        // Devices activated before SIMs were tracked may have none; only a removed SIM is an error.
+        if (device.activated_on && device.sim_number && changedIds.has(device.id)) errors[`${device.id}.sim`] = 'An activated device needs a SIM';
+        continue;
+      }
+      if (sim.length < 19 || sim.length > 20) errors[`${device.id}.sim`] = 'SIM number must be 19 or 20 digits';
+      else if (seen.has(sim)) errors[`${device.id}.sim`] = `Same SIM as unit ${seen.get(sim)}`;
+      else seen.set(sim, unit);
+    }
+    this.simErrors.set(errors);
+    if (Object.keys(errors).length) return;
+
+    const devices = changed.map(({ device }) => {
+      const x = draft[device.id];
+      return { id: device.id, sim_number: x.sim || null, plan_months: x.plan };
+    });
+    this.simSaving.set(true);
+    this.orderService.saveSims(order.id, { devices }).subscribe({
+      next: (res) => {
+        this.simSaving.set(false);
+        this.toast.success(res.message);
+        this.order.set(res.data);
+        this.resetSims(res.data);
+      },
+      error: (err) => {
+        this.simSaving.set(false);
+        this.toast.error(getErrorMessage(err, 'Could not save the SIM details'));
+        // API keys: devices.<i>.sim_number | plan_months | id (i = position in `devices`).
+        const fields: Record<string, keyof SimDraft> = { sim_number: 'sim', plan_months: 'plan', id: 'sim' };
+        const mapped: Record<string, string> = {};
+        for (const [key, message] of Object.entries(getFieldErrors(err))) {
+          const m = /^devices\.(\d+)\.(\w+)$/.exec(key);
+          const row = m ? devices[Number(m[1])] : undefined;
+          if (row) mapped[`${row.id}.${fields[m![2]] ?? 'sim'}`] = message;
+        }
+        this.simErrors.set(mapped);
+      },
+    });
+  }
+
+  protected resetSims(order = this.order()): void {
+    const draft: Record<number, SimDraft> = {};
+    for (const item of order?.items ?? []) {
+      for (const d of item.devices ?? []) draft[d.id] = { sim: d.sim_number ?? '', plan: d.plan_months };
+    }
+    this.simDraft.set(draft);
+    this.simErrors.set({});
+  }
+
+  private clearSimError(deviceId: number, field: keyof SimDraft): void {
+    const key = `${deviceId}.${field}`;
+    if (!this.simErrors()[key]) return;
+    const { [key]: _, ...rest } = this.simErrors();
+    this.simErrors.set(rest);
+  }
+
   // keepNotes: a status change shouldn't wipe notes (or IMEIs) the admin is still typing.
   private setOrder(order: Order, keepNotes = false): void {
     const typing = keepNotes && this.notesDirty();
     const typingImeis = keepNotes && this.imeiDirty();
+    const typingSims = keepNotes && this.simDirty();
     this.order.set(order);
     this.loading.set(false);
     if (!typing) this.notes.setValue(order.admin_notes ?? '');
     if (!typingImeis) this.resetImeis(order);
+    if (!typingSims) this.resetSims(order);
   }
 }

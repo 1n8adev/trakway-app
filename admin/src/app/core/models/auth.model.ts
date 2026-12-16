@@ -18,6 +18,7 @@ export type PermissionModule =
   | 'attributes'
   | 'orders'
   | 'devices'
+  | 'sims'
   | 'coupons'
   | 'vendors'
   | 'vendor_invoices'

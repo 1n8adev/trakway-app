@@ -25,6 +25,7 @@ export const MODULE_HOME: [PermissionModule, string][] = [
   ['attributes', '/attributes'],
   ['orders', '/orders'],
   ['devices', '/devices'],
+  ['sims', '/sims'],
   ['coupons', '/coupons'],
   ['vendors', '/vendors'],
   ['vendor_invoices', '/vendor-invoices'],

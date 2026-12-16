@@ -23,6 +23,7 @@ import { getErrorMessage, getFieldErrors } from '../../../core/utils/http-error'
 import { TWO_DECIMALS, round2, rupees, signedRupees } from '../../../core/utils/pricing';
 import { FIELD_BASE, fieldState } from '../../../core/utils/ui';
 import { ConfirmDialog, ConfirmDialogData } from '../../../shared/confirm-dialog/confirm-dialog';
+import { EditHistory } from '../../../shared/edit-history/edit-history';
 import { PurchasePayments } from '../purchase-payments/purchase-payments';
 
 type ItemGroup = FormGroup<{
@@ -31,7 +32,7 @@ type ItemGroup = FormGroup<{
   unit_price: FormControl<number | null>;
 }>;
 type ItemField = 'supplier_product_id' | 'quantity' | 'unit_price';
-type TabKey = 'details' | 'payments';
+type TabKey = 'details' | 'payments' | 'history';
 
 // Name / HSN / GST shown for a line: from the supplier product, or the saved copy for inactive ones.
 interface LineInfo {
@@ -52,7 +53,7 @@ const amount = (allowZero: boolean) => (control: AbstractControl): ValidationErr
 // Amounts are previewed here with the same maths as the API, which calculates the saved values.
 @Component({
   selector: 'app-purchase-form',
-  imports: [ReactiveFormsModule, RouterLink, PurchasePayments],
+  imports: [ReactiveFormsModule, RouterLink, PurchasePayments, EditHistory],
   templateUrl: './purchase-form.html',
 })
 export class PurchaseForm {
@@ -75,10 +76,11 @@ export class PurchaseForm {
   protected readonly tabs: { key: TabKey; label: string }[] = [
     { key: 'details', label: 'Purchase Details' },
     { key: 'payments', label: 'Payments to Supplier' },
+    { key: 'history', label: 'History' },
   ];
   // ?tab=payments opens the payments tab (edit only).
   protected readonly activeTab = signal<TabKey>(
-    this.route.snapshot.queryParamMap.get('tab') === 'payments' && this.route.snapshot.paramMap.get('id') ? 'payments' : 'details',
+    (['payments', 'history'] as const).find((t) => t === this.route.snapshot.queryParamMap.get('tab') && this.route.snapshot.paramMap.get('id')) ?? 'details',
   );
 
   private readonly id = Number(this.route.snapshot.paramMap.get('id')) || null;
@@ -195,13 +197,13 @@ export class PurchaseForm {
 
   // Payments need a saved purchase.
   protected isLocked(key: TabKey): boolean {
-    return key === 'payments' && !this.purchase();
+    return key !== 'details' && !this.purchase();
   }
 
   protected selectTab(key: TabKey): void {
     if (this.isLocked(key) || key === this.activeTab()) return;
     this.activeTab.set(key);
-    this.router.navigate([], { queryParams: { tab: key === 'payments' ? 'payments' : null }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.router.navigate([], { queryParams: { tab: key === 'details' ? null : key }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   private fill(p: Purchase): void {

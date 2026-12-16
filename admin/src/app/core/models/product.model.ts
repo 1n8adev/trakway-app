@@ -73,6 +73,7 @@ export interface ProductListItem {
   short_description: string | null;
   sort_order: number;
   is_active: boolean;
+  is_device: boolean;
   main_image: string | null;
   image_count: number;
   // Own price (products without combinations); null when priced per combination.
@@ -122,6 +123,8 @@ export interface ProductDetails {
   has_variants: boolean;
   sort_order: number;
   is_active: boolean;
+  // Tracking device: units sold need an IMEI + SIM on the order. false = accessory.
+  is_device: boolean;
   created_at: string;
   updated_at: string;
   images: ProductImage[];
@@ -153,6 +156,7 @@ export interface ProductBasicPayload {
   offer_value: number | null;
   sort_order: number;
   is_active: boolean;
+  is_device: boolean;
   // Update only: ids of existing gallery images to delete.
   remove_image_ids?: number[];
 }

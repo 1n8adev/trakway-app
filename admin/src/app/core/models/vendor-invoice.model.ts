@@ -1,3 +1,4 @@
+import { HistoryEntry } from '../../shared/edit-history/edit-history';
 export type VendorInvoiceStatus = 'issued' | 'cancelled';
 export type PaymentStatus = 'unpaid' | 'partial' | 'paid';
 export type PaymentMethod = 'bank_transfer' | 'upi' | 'cash' | 'cheque' | 'other';
@@ -105,6 +106,8 @@ export interface VendorInvoiceListItem {
 }
 
 export interface VendorInvoice extends VendorInvoiceListItem {
+  // Who changed what and when, newest first.
+  history?: HistoryEntry[];
   items: VendorInvoiceItem[];
   payments: VendorInvoicePayment[];
   tax_summary: TaxRateSummary[];

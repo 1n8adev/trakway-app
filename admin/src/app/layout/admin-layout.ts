@@ -17,6 +17,7 @@ type NavIcon =
   | 'coupons'
   | 'orders'
   | 'devices'
+  | 'sims'
   | 'vendors'
   | 'invoices'
   | 'suppliers'
@@ -60,6 +61,7 @@ export class AdminLayout implements OnInit {
       items: [
         { label: 'Orders', path: '/orders', icon: 'orders', module: 'orders' },
         { label: 'Devices (IMEI)', path: '/devices', icon: 'devices', module: 'devices' },
+        { label: 'SIM Cards', path: '/sims', icon: 'sims', module: 'sims' },
         { label: 'Coupons', path: '/coupons', icon: 'coupons', module: 'coupons' },
       ],
     },

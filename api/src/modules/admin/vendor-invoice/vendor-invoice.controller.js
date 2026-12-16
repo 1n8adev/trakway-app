@@ -5,6 +5,7 @@ const response = require('../../../utils/response');
 const { getPagination } = require('../../../utils/pagination');
 const { sendPdf } = require('../../invoice/invoice.service');
 const vendorInvoiceService = require('./vendor-invoice.service');
+const adminNotify = require('../notify/admin-notify');
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -52,15 +53,25 @@ const getById = asyncHandler(async (req, res) => {
 
 const create = asyncHandler(async (req, res) => {
   const invoice = await vendorInvoiceService.create(req.body, req.user?.id);
+  await adminNotify.vendorInvoiceSaved(invoice, { actor: req.admin }); // history + email
+  invoice.history = await vendorInvoiceService.history(invoice.id);
   response.created(res, invoice, `${invoice.type_name} ${invoice.invoice_no} created`);
 });
 
 const update = asyncHandler(async (req, res) => {
-  response.success(res, await vendorInvoiceService.update(parseId(req.params.id), req.body), 'Invoice updated');
+  const id = parseId(req.params.id);
+  const before = await vendorInvoiceService.getById(id);
+  const invoice = await vendorInvoiceService.update(id, req.body);
+  await adminNotify.vendorInvoiceSaved(invoice, { actor: req.admin, before }); // history + email to admins who can view vendor invoices
+  invoice.history = await vendorInvoiceService.history(id);
+  response.success(res, invoice, 'Invoice updated');
 });
 
 const cancel = asyncHandler(async (req, res) => {
-  response.success(res, await vendorInvoiceService.cancel(parseId(req.params.id)), 'Invoice cancelled');
+  const invoice = await vendorInvoiceService.cancel(parseId(req.params.id));
+  await adminNotify.vendorInvoiceCancelled(invoice, { actor: req.admin });
+  invoice.history = await vendorInvoiceService.history(invoice.id);
+  response.success(res, invoice, 'Invoice cancelled');
 });
 
 const addPayment = asyncHandler(async (req, res) => {

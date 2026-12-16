@@ -104,6 +104,13 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/devices/devices').then((m) => m.Devices),
       },
       {
+        path: 'sims',
+        canActivate: [permissionGuard],
+        data: { permission: 'sims' },
+        title: 'SIM Cards · Trakway Admin',
+        loadComponent: () => import('./pages/sims/sims').then((m) => m.Sims),
+      },
+      {
         path: 'accessories',
         canActivate: [permissionGuard],
         data: { permission: 'accessories' },

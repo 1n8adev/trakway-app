@@ -82,7 +82,7 @@ async function findById(id) {
 async function findItems(orderId) {
   const { rows } = await db.query(
     `SELECT id, product_id, variant_id, product_name, product_slug, variant_label, sku, image,
-       unit_price, final_price, quantity, line_total
+       unit_price, final_price, quantity, line_total, is_device
      FROM order_items WHERE order_id = $1 ORDER BY id`,
     [orderId],
   );

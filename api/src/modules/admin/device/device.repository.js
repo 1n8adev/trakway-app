@@ -17,7 +17,11 @@ const STATUS_SQL = `CASE
   ELSE 'active' END`;
 
 const ORDER_NO = "'ORD-' || LPAD(o.id::TEXT, 6, '0')";
-const COLUMNS = `d.id, d.imei, d.vehicle_number, d.activated_on, d.expires_on, d.is_active, d.notes,
+// The device's current SIM (sims row via d.sim_id): number, operator and Trakway's recharge validity.
+const SIM_COLUMNS = `d.sim_id, s.sim_number, s.mobile_number AS sim_mobile_number, s.operator AS sim_operator,
+  s.recharge_expires_on AS sim_recharge_expires_on,
+  CASE WHEN s.recharge_expires_on IS NULL THEN NULL ELSE s.recharge_expires_on - ${TODAY} END AS sim_days_left`;
+const COLUMNS = `d.id, d.imei, ${SIM_COLUMNS}, d.plan_months, d.vehicle_number, d.activated_on, d.expires_on, d.is_active, d.notes,
   ${STATUS_SQL} AS status, CASE WHEN d.expires_on IS NULL OR d.released_at IS NOT NULL THEN NULL ELSE d.expires_on - ${TODAY} END AS days_left,
   d.released_at, d.release_reason,
   d.order_id, ${ORDER_NO} AS order_no, o.status AS order_status, o.return_status AS order_return_status, o.created_at AS ordered_at,
@@ -29,9 +33,10 @@ const FROM = `order_devices d
   JOIN orders o ON o.id = d.order_id
   JOIN order_items oi ON oi.id = d.order_item_id
   JOIN users u ON u.id = o.user_id
+  LEFT JOIN sims s ON s.id = d.sim_id
   LEFT JOIN admin_users ua ON ua.id = d.updated_by`;
 
-// Filters: search (IMEI, vehicle no, order no "ORD-000012", customer / delivery name, phone, email), status, productId.
+// Filters: search (IMEI, SIM / mobile no, vehicle no, order no "ORD-000012", customer / delivery name, phone, email), status, productId.
 // Without a status only current devices are listed; status 'released' lists freed ones.
 function buildFilters({ search, status, productId }) {
   const conditions = [];
@@ -47,11 +52,11 @@ function buildFilters({ search, status, productId }) {
     const orderId = /^ord-?0*(\d+)$/i.exec(search);
     if (orderId) add('d.order_id = ?', Number(orderId[1]));
     else {
-      // IMEI / vehicle numbers are stored without spaces, so match them against the compacted search too.
+      // IMEI / SIM / vehicle numbers are stored without spaces, so match them against the compacted search too.
       params.push(`%${search.replace(/[\s.-]/g, '')}%`, `%${search}%`);
       const compact = `$${params.length - 1}`;
       const text = `$${params.length}`;
-      conditions.push(`(d.imei LIKE ${compact} OR d.vehicle_number ILIKE ${compact}
+      conditions.push(`(d.imei LIKE ${compact} OR s.sim_number LIKE ${compact} OR s.mobile_number LIKE ${compact} OR d.vehicle_number ILIKE ${compact}
         OR u.name ILIKE ${text} OR u.email ILIKE ${text} OR u.phone ILIKE ${text}
         OR o.ship_name ILIKE ${text} OR o.ship_phone ILIKE ${text})`);
     }
@@ -114,9 +119,10 @@ async function findOtherRecords(imei, exceptId) {
 // Devices of one order (order detail page). Current ones, plus released ones for the record.
 async function findByOrder(orderId, client = db) {
   const { rows } = await client.query(
-    `SELECT d.id, d.order_item_id, d.imei, d.vehicle_number, d.activated_on, d.expires_on, d.is_active,
-       ${STATUS_SQL} AS status, d.released_at, d.release_reason
-     FROM order_devices d WHERE d.order_id = $1 ORDER BY d.order_item_id, d.id`,
+    `SELECT d.id, d.order_item_id, d.imei, ${SIM_COLUMNS}, d.plan_months, d.vehicle_number,
+       d.activated_on, d.expires_on, d.is_active, ${STATUS_SQL} AS status, d.released_at, d.release_reason
+     FROM order_devices d LEFT JOIN sims s ON s.id = d.sim_id
+     WHERE d.order_id = $1 ORDER BY d.order_item_id, d.id`,
     [orderId],
   );
   return rows;
@@ -125,8 +131,9 @@ async function findByOrder(orderId, client = db) {
 // Locks the order's current device rows while they are replaced.
 async function lockByOrder(client, orderId) {
   const { rows } = await client.query(
-    `SELECT id, order_item_id, imei, activated_on FROM order_devices
-     WHERE order_id = $1 AND released_at IS NULL FOR UPDATE`,
+    `SELECT d.id, d.order_item_id, d.imei, d.sim_id, s.sim_number, d.plan_months, d.vehicle_number, d.activated_on, d.expires_on
+     FROM order_devices d LEFT JOIN sims s ON s.id = d.sim_id
+     WHERE d.order_id = $1 AND d.released_at IS NULL ORDER BY d.id FOR UPDATE OF d`,
     [orderId],
   );
   return rows;
@@ -143,20 +150,29 @@ async function findTakenImeis(imeis, orderId) {
   return rows;
 }
 
-// Current IMEIs per order line: [{ order_item_id, total }].
+// Current IMEIs per order line, and how many of them have a SIM: [{ order_item_id, total, with_sim }].
 async function countCurrentByItem(orderId) {
   const { rows } = await db.query(
-    `SELECT order_item_id, COUNT(*) AS total FROM order_devices
+    `SELECT order_item_id, COUNT(*) AS total, COUNT(sim_id) AS with_sim FROM order_devices
      WHERE order_id = $1 AND released_at IS NULL GROUP BY order_item_id`,
     [orderId],
   );
   return rows;
 }
 
+// From the order line's variant label snapshot ("Airtel + 2 Years"), i.e. what the customer bought — the
+// combination itself may have been edited or deleted since. "N Year(s)" → N × 12 months, "N Month(s)" → N.
+const PLAN_PART = `'^\\s*(\\d+)\\s*(years?|months?)\\s*$'`;
+const LINE_PLAN_MONTHS = `(SELECT MAX(substring(LOWER(part) FROM ${PLAN_PART})::INT
+    * CASE WHEN LOWER(part) ~ '^\\s*\\d+\\s*years?\\s*$' THEN 12 ELSE 1 END)
+  FROM order_items oi CROSS JOIN LATERAL unnest(string_to_array(oi.variant_label, '+')) AS part
+  WHERE oi.id = $2 AND LOWER(part) ~ ${PLAN_PART})`;
+
+// New IMEI on an order line; its plan starts from the line's combination (12 months if none).
 async function insert(client, { orderId, orderItemId, imei, adminId }) {
   await client.query(
-    `INSERT INTO order_devices (order_id, order_item_id, imei, created_by, updated_by)
-     VALUES ($1, $2, $3, $4, $4)`,
+    `INSERT INTO order_devices (order_id, order_item_id, imei, created_by, updated_by, plan_months)
+     VALUES ($1, $2, $3, $4, $4, CASE WHEN ${LINE_PLAN_MONTHS} BETWEEN 1 AND 60 THEN ${LINE_PLAN_MONTHS} ELSE 12 END)`,
     [orderId, orderItemId, imei, adminId || null],
   );
 }
@@ -169,7 +185,7 @@ async function removeByIds(client, ids) {
 async function lock(client, id) {
   const { rows } = await client.query(
     `SELECT d.id, d.vehicle_number, d.activated_on, d.expires_on, d.is_active, d.released_at,
-       o.status AS order_status, ${TODAY} AS today
+       d.sim_id, d.plan_months, o.status AS order_status, ${TODAY} AS today
      FROM order_devices d JOIN orders o ON o.id = d.order_id WHERE d.id = $1 FOR UPDATE OF d`,
     [id],
   );
@@ -194,6 +210,14 @@ async function release(client, orderId, { reason, onlyUnactivated = false, admin
      RETURNING id, imei, vehicle_number`,
     [orderId, reason, adminId],
   );
+  // Their SIMs go back to stock (the device row keeps sim_id for the record).
+  if (rows.length) {
+    await client.query(
+      `UPDATE sim_assignments SET removed_at = NOW(), remove_reason = 'released', removed_by = $2
+       WHERE device_id = ANY($1::BIGINT[]) AND removed_at IS NULL`,
+      [rows.map((r) => r.id), adminId],
+    );
+  }
   const note = reason === 'returned' ? 'Order returned — device received back, IMEI freed' : 'Order cancelled — IMEI freed';
   for (const row of rows) {
     await addEvent(client, row.id, { event: 'released', vehicleNumber: row.vehicle_number, note, adminId });
@@ -220,7 +244,7 @@ async function releaseUnactivated(orderId) {
   });
 }
 
-const UPDATABLE = ['vehicle_number', 'activated_on', 'expires_on', 'is_active', 'notes'];
+const UPDATABLE = ['vehicle_number', 'activated_on', 'expires_on', 'is_active', 'notes', 'sim_id', 'plan_months'];
 
 async function update(client, id, data, adminId) {
   const fields = UPDATABLE.filter((key) => data[key] !== undefined);

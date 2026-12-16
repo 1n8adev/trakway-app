@@ -51,7 +51,7 @@ const update = asyncHandler(async (req, res) => {
 });
 
 const renew = asyncHandler(async (req, res) => {
-  const device = await deviceService.renew(parseId(req.params.id), { note: req.body.note }, req.user?.id);
+  const device = await deviceService.renew(parseId(req.params.id), { months: req.body.months, note: req.body.note }, req.user?.id);
   response.success(res, device, `Plan renewed till ${device.expires_on}`);
 });
 

@@ -1,5 +1,5 @@
 // Request validators for orders (admin), used with middlewares/validate.
-const { normalizeImei, imeiError } = require('../../../utils/device');
+const { normalizeImei, imeiError, normalizeSim, simError, monthsError } = require('../../../utils/device');
 
 const STATUSES = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 
@@ -126,6 +126,51 @@ function refundRecord(body) {
   return errors;
 }
 
+// PUT /orders/:id/sims — { devices: [{ id, sim_number, plan_months }] }
+// sim_number: spaces/dashes removed, blank = no SIM (take it out).
+function normalizeSims(req, res, next) {
+  const body = { ...(req.body || {}) };
+  if (Array.isArray(body.devices)) {
+    body.devices = body.devices.map((d) => {
+      if (!d || typeof d !== 'object') return d;
+      const sim = normalizeSim(d.sim_number);
+      return {
+        id: Number(d.id),
+        sim_number: sim === '' || sim == null ? null : sim,
+        plan_months: typeof d.plan_months === 'string' ? Number(d.plan_months) : d.plan_months,
+      };
+    });
+  }
+  req.body = body;
+  next();
+}
+
+function sims(body) {
+  const errors = {};
+  if (!Array.isArray(body.devices) || !body.devices.length) return { devices: 'devices must be a non-empty array' };
+  const seenIds = new Set();
+  const seenSims = new Map();
+  body.devices.forEach((d, i) => {
+    if (!d || typeof d !== 'object') {
+      errors[`devices.${i}`] = 'Each device must be an object';
+      return;
+    }
+    if (!Number.isInteger(d.id) || d.id <= 0) errors[`devices.${i}.id`] = 'id is required';
+    else if (seenIds.has(d.id)) errors[`devices.${i}.id`] = 'Device listed twice';
+    else seenIds.add(d.id);
+    if (d.sim_number !== null) {
+      const message = simError(d.sim_number);
+      if (message) errors[`devices.${i}.sim_number`] = message;
+      else if (seenSims.has(d.sim_number)) errors[`devices.${i}.sim_number`] = `Same SIM as unit ${seenSims.get(d.sim_number) + 1}`;
+      else seenSims.set(d.sim_number, i);
+    }
+    const planError = monthsError(d.plan_months, 'Plan');
+    if (planError) errors[`devices.${i}.plan_months`] = planError;
+  });
+  return errors;
+}
+
 module.exports = {
+  normalizeSims, sims,
   normalize, status, update, normalizeDevices, devices, normalizeReturn, returnRequest, returnReject, refundRecord,
 };

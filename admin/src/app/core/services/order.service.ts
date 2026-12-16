@@ -3,7 +3,7 @@ import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse, PaginatedResponse } from '../models/api.model';
-import { Order, OrderDevicesPayload, OrderFilters, RefundPayload, OrderStatusPayload, OrderSummary } from '../models/order.model';
+import { Order, OrderDevicesPayload, OrderSimsPayload, OrderFilters, RefundPayload, OrderStatusPayload, OrderSummary } from '../models/order.model';
 
 // /api/admin/orders
 @Injectable({ providedIn: 'root' })
@@ -46,6 +46,11 @@ export class OrderService {
   // Full refund of a cancelled order that is still marked paid (retry after a failed refund).
   refund(id: number): Observable<ApiResponse<Order>> {
     return this.http.post<ApiResponse<Order>>(`${this.baseUrl}/${id}/refund`, {});
+  }
+
+  // SIM number, operator and recharge plan per saved device (SIM Info tab).
+  saveSims(id: number, payload: OrderSimsPayload): Observable<ApiResponse<Order>> {
+    return this.http.put<ApiResponse<Order>>(`${this.baseUrl}/${id}/sims`, payload);
   }
 
   // Replaces the IMEIs of each listed line. Activated devices can't be removed (409).

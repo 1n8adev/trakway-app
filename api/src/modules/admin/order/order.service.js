@@ -62,12 +62,15 @@ async function getById(id) {
     devices: devices.filter((d) => d.order_item_id === item.id && !d.released_at),
     released_devices: devices.filter((d) => d.order_item_id === item.id && d.released_at),
   }));
+  // Only tracking-device lines need IMEIs; accessory lines (is_device false) skip the IMEI / SIM steps.
   const current = devices.filter((d) => !d.released_at).length;
-  const units = items.reduce((n, item) => n + item.quantity, 0);
+  const units = items.filter((item) => item.is_device).reduce((n, item) => n + item.quantity, 0);
   return {
     ...format(order), items: withDevices, payments, can_refund: refundable,
     ...deviceService.deviceRules(order.status, order.return_status),
     imeis_missing: Math.max(0, units - current),
+    // Saved devices without a SIM (shipping and activation need one).
+    sims_missing: devices.filter((d) => !d.released_at && !d.sim_id).length,
   };
 }
 
@@ -89,11 +92,14 @@ async function setStatus(id, { status, admin_notes: notes, cancel_reason: reason
       { status: 'Not allowed from the current status' },
     );
   }
-  // Every unit leaves with its IMEI recorded.
+  // Every tracking device leaves with its IMEI and SIM recorded (accessory lines need neither).
   if (status === 'shipped') {
-    const { missing, units } = await deviceService.missingImeis(id, await orderRepository.findItems(id));
+    const { missing, missingSims, units } = await deviceService.missingImeis(id, await orderRepository.findItems(id));
     if (missing) {
       throw ApiError.badRequest(`Enter the IMEI of every unit before shipping (${units - missing} of ${units} entered).`);
+    }
+    if (missingSims) {
+      throw ApiError.badRequest(`Enter the SIM number of every device on the SIM Info tab before shipping (${units - missingSims} of ${units} entered).`);
     }
   }
   const now = new Date();
@@ -172,4 +178,10 @@ async function saveDevices(id, items, adminId) {
   return getById(id);
 }
 
-module.exports = { startReturn, receiveReturn, rejectReturn, recordRefund, saveDevices, STATUSES, PAYMENT_STATUSES, list, summary, getById, setStatus, updateNotes, refund, syncPayment };
+async function saveSims(id, devices, adminId) {
+  const order = await getOrFail(id);
+  await deviceService.saveSimsForOrder(order, devices, adminId);
+  return getById(id);
+}
+
+module.exports = { saveSims, startReturn, receiveReturn, rejectReturn, recordRefund, saveDevices, STATUSES, PAYMENT_STATUSES, list, summary, getById, setStatus, updateNotes, refund, syncPayment };

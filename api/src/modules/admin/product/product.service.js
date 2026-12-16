@@ -153,6 +153,7 @@ async function create(data) {
       box_contents: cleanHtml(data.box_contents),
       sort_order: data.sort_order ?? 0,
       is_active: data.is_active ?? true,
+      is_device: data.is_device ?? true,
     }, client);
     await productRepository.addImages(productId, data.images, 0, client);
     await productRepository.replaceBenefits(productId, benefits, client);

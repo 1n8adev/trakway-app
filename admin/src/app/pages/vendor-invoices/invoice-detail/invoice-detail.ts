@@ -21,6 +21,7 @@ import { getErrorMessage, getFieldErrors } from '../../../core/utils/http-error'
 import { TWO_DECIMALS, round2, rupees, signedRupees } from '../../../core/utils/pricing';
 import { FIELD_BASE, fieldState } from '../../../core/utils/ui';
 import { ConfirmDialog, ConfirmDialogData } from '../../../shared/confirm-dialog/confirm-dialog';
+import { EditHistory } from '../../../shared/edit-history/edit-history';
 
 const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
   { value: 'bank_transfer', label: 'Bank transfer' },
@@ -41,7 +42,7 @@ const positiveAmount = (control: AbstractControl): ValidationErrors | null => {
 // One vendor invoice: details, PDF download, payments received, edit / cancel.
 @Component({
   selector: 'app-invoice-detail',
-  imports: [DatePipe, ReactiveFormsModule, RouterLink],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, EditHistory],
   templateUrl: './invoice-detail.html',
 })
 export class InvoiceDetail {

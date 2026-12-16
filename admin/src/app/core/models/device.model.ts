@@ -1,15 +1,24 @@
 // GPS devices sold on website orders, one per IMEI. IMEIs are entered on the order detail page;
-// the Devices page activates them (vehicle number + date) and renews the 1-year plan.
+// the SIM Info tab puts a SIM from stock into each and sets the customer's plan (months); the Devices page activates and renews them.
 
 // not_activated: IMEI saved, no vehicle yet · expiring: ≤ expiring_days left · deactivated: switched off by admin.
 // released: freed from its order (cancelled / returned) — kept for history; the IMEI can be on another order.
 export type DeviceStatus = 'not_activated' | 'active' | 'expiring' | 'expired' | 'deactivated' | 'released';
 export type DeviceSort = 'newest' | 'expiry' | 'activated';
-export type DeviceEventType = 'activated' | 'renewed' | 'updated' | 'deactivated' | 'reactivated' | 'released';
+export type DeviceEventType = 'activated' | 'renewed' | 'updated' | 'deactivated' | 'reactivated' | 'released' | 'sim_changed';
 
 export interface Device {
   id: number;
   imei: string;
+  // Current SIM (from the SIM list): number, mobile, operator and Trakway's recharge validity.
+  sim_id: number | null;
+  sim_number: string | null;
+  sim_mobile_number: string | null;
+  sim_operator: string | null;
+  sim_recharge_expires_on: string | null;
+  sim_days_left: number | null;
+  // Customer's plan: activation sets expires_on = activated_on + plan_months.
+  plan_months: number;
   vehicle_number: string | null;
   // YYYY-MM-DD
   activated_on: string | null;
@@ -70,6 +79,13 @@ export interface OrderDevice {
   id: number;
   order_item_id: number;
   imei: string;
+  sim_id: number | null;
+  sim_number: string | null;
+  sim_mobile_number: string | null;
+  sim_operator: string | null;
+  sim_recharge_expires_on: string | null;
+  sim_days_left: number | null;
+  plan_months: number;
   vehicle_number: string | null;
   activated_on: string | null;
   expires_on: string | null;
@@ -104,7 +120,16 @@ export const DEVICE_EVENT_LABEL: Record<DeviceEventType, string> = {
   deactivated: 'Deactivated',
   reactivated: 'Reactivated',
   released: 'Freed from order',
+  sim_changed: 'SIM changed',
 };
+
+// Plan / recharge lengths offered (months); the API accepts any 1–60.
+export const PLAN_MONTHS = [6, 12, 24, 36, 48, 60];
+// 6 → "6 Months", 12 → "1 Year", 24 → "2 Years"
+export const planLabel = (months: number): string =>
+  months % 12 === 0 ? `${months / 12} Year${months === 12 ? '' : 's'}` : `${months} Month${months === 1 ? '' : 's'}`;
+// "8991 0000 ..." → digits only (same as the API).
+export const normalizeSim = (value: string): string => value.replace(/\D/g, '');
 
 // "tn 09 ab-1234" → "TN09AB1234" (same as the API).
 export const normalizeVehicle = (value: string): string => value.replace(/[\s.-]/g, '').toUpperCase();

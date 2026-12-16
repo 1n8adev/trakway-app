@@ -6,6 +6,7 @@ const { getPagination } = require('../../../utils/pagination');
 const purchaseService = require('./purchase.service');
 
 const { round2 } = require('../../../utils/money');
+const adminNotify = require('../notify/admin-notify');
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const PAYMENT_STATUSES = ['unpaid', 'partial', 'paid'];
@@ -51,11 +52,17 @@ const getById = asyncHandler(async (req, res) => {
 
 const create = asyncHandler(async (req, res) => {
   const purchase = await purchaseService.create(pick(req.body), req.user?.id);
+  await adminNotify.purchaseSaved(purchase, { actor: req.admin }); // history + email
+  purchase.history = await purchaseService.history(purchase.id);
   response.created(res, purchase, `Purchase ${purchase.purchase_no} saved`);
 });
 
 const update = asyncHandler(async (req, res) => {
-  const purchase = await purchaseService.update(parseId(req.params.id), pick(req.body));
+  const id = parseId(req.params.id);
+  const before = await purchaseService.getById(id);
+  const purchase = await purchaseService.update(id, pick(req.body));
+  await adminNotify.purchaseSaved(purchase, { actor: req.admin, before }); // history + email to admins who can view purchases
+  purchase.history = await purchaseService.history(id);
   response.success(res, purchase, `Purchase ${purchase.purchase_no} updated`);
 });
 

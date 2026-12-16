@@ -57,9 +57,11 @@ async function addItems(orderId, items, client) {
   const col = (key) => items.map((item) => item[key] ?? null);
   await client.query(
     `INSERT INTO order_items (order_id, product_id, variant_id, product_name, product_slug, variant_label, sku, image,
-       unit_price, final_price, quantity, line_total)
-     SELECT $1, * FROM unnest($2::BIGINT[], $3::BIGINT[], $4::TEXT[], $5::TEXT[], $6::TEXT[], $7::TEXT[], $8::TEXT[],
-       $9::NUMERIC[], $10::NUMERIC[], $11::INT[], $12::NUMERIC[])`,
+       unit_price, final_price, quantity, line_total, is_device)
+     SELECT $1, u.*, COALESCE((SELECT p.is_device FROM products p WHERE p.id = u.product_id), TRUE)
+     FROM unnest($2::BIGINT[], $3::BIGINT[], $4::TEXT[], $5::TEXT[], $6::TEXT[], $7::TEXT[], $8::TEXT[],
+       $9::NUMERIC[], $10::NUMERIC[], $11::INT[], $12::NUMERIC[])
+       AS u(product_id, variant_id, product_name, product_slug, variant_label, sku, image, unit_price, final_price, quantity, line_total)`,
     [orderId, col('product_id'), col('variant_id'), col('product_name'), col('product_slug'), col('variant_label'),
       col('sku'), col('image'), col('unit_price'), col('final_price'), col('quantity'), col('line_total')],
   );

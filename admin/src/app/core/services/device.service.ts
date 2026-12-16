@@ -28,7 +28,7 @@ export class DeviceService {
     return this.http.get<ApiResponse<Device>>(`${this.baseUrl}/${id}`).pipe(map((res) => res.data));
   }
 
-  // Plan runs 1 year from activated_on.
+  // The customer's plan runs plan_months from activated_on. Needs a SIM.
   activate(id: number, body: { vehicle_number: string; activated_on: string; note?: string | null }): Observable<ApiResponse<Device>> {
     return this.http.patch<ApiResponse<Device>>(`${this.baseUrl}/${id}/activate`, body);
   }
@@ -38,9 +38,9 @@ export class DeviceService {
     return this.http.patch<ApiResponse<Device>>(`${this.baseUrl}/${id}`, body);
   }
 
-  // +1 year from the current expiry (still running) or from today (already expired).
-  renew(id: number, note?: string | null): Observable<ApiResponse<Device>> {
-    return this.http.post<ApiResponse<Device>>(`${this.baseUrl}/${id}/renew`, { note: note ?? null });
+  // + months from the current expiry (still running) or from today (already expired).
+  renew(id: number, months: number, note?: string | null): Observable<ApiResponse<Device>> {
+    return this.http.post<ApiResponse<Device>>(`${this.baseUrl}/${id}/renew`, { months, note: note ?? null });
   }
 
   setStatus(id: number, isActive: boolean, note?: string | null): Observable<ApiResponse<Device>> {

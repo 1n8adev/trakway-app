@@ -1,0 +1,281 @@
+<!-- Recharge reminders: SIMs (not blocked) whose recharge is due soon, expired or never done -->
+@if (summary(); as s) {
+  <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    @for (r of recharges; track r) {
+      <button
+        type="button"
+        (click)="showRecharge(r)"
+        [attr.aria-pressed]="recharge === r"
+        class="rounded-md bg-white px-5 py-4 text-left shadow-[0_2px_8px_rgba(47,43,61,0.12)] transition hover:ring-2 hover:ring-brand-200"
+        [class.ring-2]="recharge === r"
+        [class.ring-brand-500]="recharge === r"
+      >
+        <p class="text-[13px] text-gray-500">{{ RECHARGE_LABEL[r] }}</p>
+        <p
+          class="text-[24px] font-semibold"
+          [class]="s.recharge[r] && (r === 'expired' || r === 'expiring') ? (r === 'expired' ? 'text-red-600' : 'text-amber-600') : 'text-gray-800'"
+        >
+          {{ s.recharge[r] }}
+        </p>
+        @if (r === 'expiring') {
+          <p class="text-[12px] text-gray-400">within {{ s.expiring_days }} days</p>
+        }
+      </button>
+    }
+  </div>
+}
+
+<div class="overflow-hidden rounded-md bg-white shadow-[0_2px_8px_rgba(47,43,61,0.12)]">
+  <!-- Status tabs -->
+  <div class="flex items-center gap-1 overflow-x-auto border-b border-gray-200 px-3 lg:px-4" role="tablist" aria-label="SIM status">
+    @for (tab of tabs; track tab.value) {
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="status === tab.value"
+        (click)="selectTab(tab.value)"
+        class="-mb-px flex shrink-0 items-center gap-2 border-b-2 px-4 py-4 text-[15px] font-medium transition"
+        [class]="status === tab.value ? 'border-brand-500 text-brand-500' : 'border-transparent text-gray-600 hover:text-gray-800'"
+      >
+        {{ tab.label }}
+        @if (summary(); as s) {
+          <span
+            class="min-w-6 rounded-full px-2 py-0.5 text-center text-[12px] font-semibold"
+            [class]="status === tab.value ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-600'"
+          >{{ s.status[tab.value] }}</span>
+        }
+      </button>
+    }
+    @if (auth.can('sims', 'create')) {
+      <button
+        type="button"
+        (click)="open('add')"
+        class="my-2 ml-auto h-[40px] shrink-0 rounded-md bg-gradient-to-r from-brand-600 to-brand-500 px-4 text-[15px] font-medium text-white transition hover:brightness-105"
+      >
+        + Add SIMs
+      </button>
+    }
+  </div>
+
+  <!-- Filters -->
+  <div class="flex flex-wrap items-center gap-3 px-5 py-5 lg:px-6">
+    <div class="relative w-full sm:w-80">
+      <svg class="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <input
+        type="search"
+        placeholder="SIM / mobile no, IMEI, vehicle, ORD-…, batch"
+        [(ngModel)]="search"
+        (ngModelChange)="onSearch($event)"
+        aria-label="Search SIMs"
+        class="h-[42px] w-full rounded-md border border-gray-300 bg-white pr-3 pl-10 text-[15px] text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+      />
+    </div>
+
+    <select
+      [(ngModel)]="recharge"
+      (ngModelChange)="onFilterChange()"
+      aria-label="Recharge state"
+      class="h-[42px] rounded-md border border-gray-300 bg-white px-3 pr-8 text-[15px] text-gray-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+    >
+      <option value="">Any recharge state</option>
+      @for (r of recharges; track r) {
+        <option [value]="r">{{ RECHARGE_LABEL[r] }}</option>
+      }
+    </select>
+
+    @if ((summary()?.operators ?? []).length > 1) {
+      <select
+        [(ngModel)]="operator"
+        (ngModelChange)="onFilterChange()"
+        aria-label="Operator"
+        class="h-[42px] rounded-md border border-gray-300 bg-white px-3 pr-8 text-[15px] text-gray-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+      >
+        <option value="">All operators</option>
+        @for (o of summary()?.operators ?? []; track o.operator) {
+          <option [value]="o.operator">{{ o.operator }} ({{ o.total }})</option>
+        }
+      </select>
+    }
+
+    <select
+      [(ngModel)]="sort"
+      (ngModelChange)="onFilterChange()"
+      aria-label="Sort SIMs"
+      class="h-[42px] rounded-md border border-gray-300 bg-white px-3 pr-8 text-[15px] text-gray-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+    >
+      @for (s of sorts; track s.value) {
+        <option [value]="s.value">{{ s.label }}</option>
+      }
+    </select>
+
+    @if (search.trim() || recharge || operator) {
+      <button type="button" (click)="clearFilters()" class="h-[42px] px-2 text-[14px] font-medium text-brand-500 hover:underline">Clear filters</button>
+    }
+  </div>
+
+  <!-- Bulk recharge bar -->
+  @if (selected().size) {
+    <div class="flex flex-wrap items-center gap-3 border-t border-brand-100 bg-brand-50 px-5 py-3 text-[14px] lg:px-6">
+      <span class="font-medium text-gray-800">{{ selected().size }} SIM{{ selected().size === 1 ? '' : 's' }} selected</span>
+      @if (auth.can('sims', 'create')) {
+        <button type="button" (click)="rechargeSelected()" class="h-[36px] rounded-md bg-gradient-to-r from-brand-600 to-brand-500 px-4 font-medium text-white hover:brightness-105">
+          Recharge selected
+        </button>
+      }
+      <button type="button" (click)="clearSelection()" class="font-medium text-brand-600 hover:underline">Clear selection</button>
+    </div>
+  }
+
+  <!-- Table -->
+  <div class="relative overflow-x-auto border-t border-gray-200">
+    @if (loading() && sims().length) {
+      <div class="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-brand-100">
+        <div class="h-full w-1/3 animate-pulse bg-brand-600"></div>
+      </div>
+    }
+
+    <table class="w-full min-w-[1040px] text-left">
+      <thead>
+        <tr class="border-b border-gray-200 text-[13px] font-medium tracking-wide text-gray-800 uppercase">
+          <th class="w-10 py-4 pl-5 lg:pl-6">
+            <input type="checkbox" [checked]="allOnPageSelected()" (change)="toggleAll()" [disabled]="!selectable().length" aria-label="Select all SIMs on this page" class="h-4 w-4 accent-brand-500" />
+          </th>
+          <th class="py-4 pr-4 pl-3 font-medium">SIM</th>
+          <th class="px-4 py-4 font-medium">Recharge valid till</th>
+          <th class="px-4 py-4 font-medium">In device</th>
+          <th class="px-4 py-4 font-medium">Status</th>
+          <th class="py-4 pr-5 pl-4 text-right font-medium lg:pr-6">Actions</th>
+        </tr>
+      </thead>
+
+      <tbody class="text-[15px]">
+        @if (loading() && !sims().length) {
+          @for (_ of [1, 2, 3, 4, 5]; track $index) {
+            <tr class="border-b border-gray-200">
+              <td colspan="6" class="px-6 py-4"><div class="h-3.5 w-full animate-pulse rounded bg-gray-100"></div></td>
+            </tr>
+          }
+        } @else if (error()) {
+          <tr>
+            <td colspan="6" class="px-6 py-14 text-center">
+              <p class="text-red-600">{{ error() }}</p>
+              <button type="button" class="mt-2 font-medium text-brand-500 hover:underline" (click)="load()">Try again</button>
+            </td>
+          </tr>
+        } @else {
+          @for (s of sims(); track s.id) {
+            <tr class="border-b border-gray-200 align-top transition hover:bg-gray-50" [class.bg-brand-50]="selected().has(s.id)">
+              <td class="py-3.5 pl-5 lg:pl-6">
+                @if (!s.is_blocked) {
+                  <input type="checkbox" [checked]="selected().has(s.id)" (change)="toggle(s)" [attr.aria-label]="'Select SIM ' + s.sim_number" class="mt-1 h-4 w-4 accent-brand-500" />
+                }
+              </td>
+              <td class="py-3.5 pr-4 pl-3">
+                <button type="button" (click)="history(s)" class="font-mono font-medium tracking-wide text-gray-800 hover:text-brand-500">{{ s.sim_number }}</button>
+                <p class="text-[13px] text-gray-500">
+                  {{ s.operator }}{{ s.mobile_number ? ' · ' + s.mobile_number : '' }}{{ s.batch ? ' · ' + s.batch : '' }}
+                </p>
+              </td>
+              <td class="px-4 py-3.5 whitespace-nowrap">
+                @if (s.recharge_expires_on) {
+                  <p class="text-gray-800">{{ formatIsoDate(s.recharge_expires_on) }}</p>
+                  <p class="text-[13px]" [class]="(s.days_left ?? 0) < 0 ? 'text-red-600' : s.recharge_status === 'expiring' ? 'text-amber-700' : 'text-gray-500'">{{ daysText(s.days_left) }}</p>
+                } @else {
+                  <span class="text-[14px] text-amber-700">Not recharged</span>
+                }
+                @if (s.status === 'in_use' && endsBeforePlan(s)) {
+                  <p class="text-[12px] text-amber-700">Ends before the customer's plan ({{ formatIsoDate(s.device_expires_on) }})</p>
+                }
+              </td>
+              <td class="px-4 py-3.5">
+                @if (s.device_id) {
+                  <p class="font-mono text-[14px] text-gray-800">{{ s.imei }}</p>
+                  <p class="text-[13px] text-gray-500">
+                    <a [routerLink]="['/orders', s.order_id]" class="font-medium text-brand-500 hover:underline">{{ s.order_no }}</a>
+                    {{ s.vehicle_number ? ' · ' + s.vehicle_number : '' }}{{ s.customer_name ? ' · ' + s.customer_name : '' }}
+                  </p>
+                } @else {
+                  <span class="text-gray-400">—</span>
+                }
+              </td>
+              <td class="px-4 py-3.5">
+                <span class="rounded px-2.5 py-1 text-[13px] font-medium whitespace-nowrap" [class]="STATUS_BADGE[s.status]">{{ STATUS_LABEL[s.status] }}</span>
+                @if (s.is_blocked && s.blocked_reason) {
+                  <p class="mt-1 max-w-[180px] text-[12px] text-gray-500">{{ s.blocked_reason }}</p>
+                }
+              </td>
+              <td class="py-3 pr-5 pl-4 lg:pr-6">
+                <div class="flex items-center justify-end gap-1">
+                  @if (!s.is_blocked && auth.can('sims', 'create') && s.recharge_status !== 'active') {
+                    <button
+                      type="button"
+                      (click)="open('recharge', [s])"
+                      class="h-[34px] rounded-md border border-brand-500 px-3 text-[14px] font-medium whitespace-nowrap text-brand-600 transition hover:bg-brand-50"
+                    >
+                      Recharge
+                    </button>
+                  }
+                  <button type="button" [matMenuTriggerFor]="rowMenu" class="rounded-full p-2 text-gray-600 transition hover:bg-gray-100" [attr.aria-label]="'Actions for SIM ' + s.sim_number">
+                    <svg class="h-[22px] w-[22px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <circle cx="12" cy="5" r="1.75" />
+                      <circle cx="12" cy="12" r="1.75" />
+                      <circle cx="12" cy="19" r="1.75" />
+                    </svg>
+                  </button>
+                  <mat-menu #rowMenu="matMenu" xPosition="before">
+                    <button mat-menu-item type="button" (click)="history(s)">Details &amp; history</button>
+                    @if (!s.is_blocked && auth.can('sims', 'create')) {
+                      <button mat-menu-item type="button" (click)="open('recharge', [s])">Recharge</button>
+                    }
+                    @if (auth.can('sims', 'edit')) {
+                      <button mat-menu-item type="button" (click)="open('edit', [s])">Edit</button>
+                      @if (s.is_blocked) {
+                        <button mat-menu-item type="button" (click)="open('unblock', [s])">Unblock</button>
+                      } @else if (s.status === 'in_stock') {
+                        <button mat-menu-item type="button" (click)="open('block', [s])"><span class="text-red-600">Block</span></button>
+                      }
+                    }
+                    @if (auth.can('sims', 'delete') && s.status !== 'in_use') {
+                      <button mat-menu-item type="button" (click)="remove(s)"><span class="text-red-600">Delete</span></button>
+                    }
+                  </mat-menu>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="px-6 py-14 text-center text-gray-500">
+                @if (search.trim() || recharge || operator) {
+                  No SIMs match these filters.
+                } @else if (status === 'all') {
+                  No SIMs yet. Use “Add SIMs” to enter a purchase (paste or scan the numbers).
+                } @else {
+                  No {{ STATUS_LABEL[status].toLowerCase() }} SIMs.
+                }
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Footer -->
+  @if (pagination(); as p) {
+    @if (p.total) {
+      <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-[14px] text-gray-500 lg:px-6">
+        <span>{{ p.total }} {{ p.total === 1 ? 'SIM' : 'SIMs' }}</span>
+        @if (p.totalPages > 1) {
+          <nav class="flex items-center gap-1.5" aria-label="Pagination">
+            <button type="button" (click)="goTo(page - 1)" [disabled]="page <= 1 || loading()" class="h-9 rounded-md bg-gray-100 px-3 text-gray-600 transition hover:bg-brand-100 hover:text-brand-500 disabled:opacity-50">Previous</button>
+            <span class="px-2">Page {{ p.page }} of {{ p.totalPages }}</span>
+            <button type="button" (click)="goTo(page + 1)" [disabled]="page >= p.totalPages || loading()" class="h-9 rounded-md bg-gray-100 px-3 text-gray-600 transition hover:bg-brand-100 hover:text-brand-500 disabled:opacity-50">Next</button>
+          </nav>
+        }
+      </div>
+    }
+  }
+</div>

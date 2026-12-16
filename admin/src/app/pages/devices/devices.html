@@ -30,7 +30,7 @@
       </svg>
       <input
         type="search"
-        placeholder="IMEI, vehicle no, ORD-…, customer, phone"
+        placeholder="IMEI, SIM no, vehicle no, ORD-…, customer, phone"
         [(ngModel)]="search"
         (ngModelChange)="onSearch($event)"
         aria-label="Search devices"
@@ -53,7 +53,7 @@
       <button type="button" (click)="clearSearch()" class="h-[42px] px-2 text-[14px] font-medium text-brand-500 hover:underline">Clear search</button>
     }
     @if (summary(); as s) {
-      <span class="ml-auto text-[13px] text-gray-400">Expiring soon = {{ s.expiring_days }} days or less left · plans run 1 year</span>
+      <span class="ml-auto text-[13px] text-gray-400">Expiring soon = {{ s.expiring_days }} days or less left · dates are the customer's plan; SIM recharges are on the SIM Cards page</span>
     }
   </div>
 
@@ -98,6 +98,14 @@
               <td class="py-3.5 pr-4 pl-5 lg:pl-6">
                 <button type="button" (click)="history(d)" class="font-mono font-medium tracking-wide text-gray-800 hover:text-brand-500">{{ d.imei }}</button>
                 <p class="max-w-[220px] truncate text-[13px] text-gray-500" [title]="d.product_name">{{ d.product_name }}{{ d.variant_label ? ' · ' + d.variant_label : '' }}</p>
+                @if (d.sim_number) {
+                  <p class="text-[13px] text-gray-500">SIM <span class="font-mono text-gray-700">{{ d.sim_number }}</span>{{ d.sim_operator ? ' · ' + d.sim_operator : '' }}</p>
+                  @if (!d.released_at && simWarning(d); as w) {
+                    <p class="text-[13px] text-amber-700">{{ w }}</p>
+                  }
+                } @else if (!d.released_at) {
+                  <p class="text-[13px] text-amber-600">No SIM yet</p>
+                }
               </td>
               <td class="px-4 py-3.5">
                 <a [routerLink]="['/orders', d.order_id]" class="font-medium text-gray-800 hover:text-brand-500">{{ d.order_no }}</a>
@@ -120,6 +128,7 @@
                 } @else {
                   <span class="text-gray-400">—</span>
                 }
+                <p class="text-[12px] text-gray-400">{{ planLabel(d.plan_months) }} plan</p>
               </td>
               <td class="px-4 py-3.5">
                 <span class="rounded px-2.5 py-1 text-[13px] font-medium whitespace-nowrap" [class]="STATUS_BADGE[d.status]">{{ STATUS_LABEL[d.status] }}</span>
@@ -160,7 +169,7 @@
                   </button>
                   <mat-menu #rowMenu="matMenu" xPosition="before">
                     @if (d.activated_on) {
-                      <button mat-menu-item type="button" (click)="open(d, 'renew')">Renew 1 year</button>
+                      <button mat-menu-item type="button" (click)="open(d, 'renew')">Renew plan</button>
                       <button mat-menu-item type="button" (click)="open(d, 'edit')">Edit vehicle / date</button>
                     } @else if (canActivate(d)) {
                       <button mat-menu-item type="button" (click)="open(d, 'activate')">Activate</button>

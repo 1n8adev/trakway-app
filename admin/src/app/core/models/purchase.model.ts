@@ -1,3 +1,4 @@
+import { HistoryEntry } from '../../shared/edit-history/edit-history';
 // /api/admin/purchases — supplier bills entered by Trakway. Prices are before GST; the API calculates amounts.
 import { PaymentMethod, PaymentStatus } from './vendor-invoice.model';
 
@@ -37,6 +38,8 @@ export interface PurchaseItem {
 }
 
 export interface Purchase {
+  // GET /:id and saves: who changed what, newest first.
+  history?: HistoryEntry[];
   id: number;
   // "PUR-000012"
   purchase_no: string;

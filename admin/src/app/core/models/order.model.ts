@@ -47,6 +47,8 @@ export interface OrderCustomer {
 // Snapshot of what was bought (product details are copied at checkout).
 export interface OrderItem {
   id: number;
+  // Tracking device (needs IMEI + SIM per unit), copied from the product when ordered. false = accessory.
+  is_device: boolean;
   product_id: number | null;
   variant_id: number | null;
   product_name: string;
@@ -150,6 +152,8 @@ export interface Order {
   can_remove_devices?: boolean;
   // Units still without an IMEI (shipping is blocked until 0).
   imeis_missing?: number;
+  // Saved devices without a SIM number (shipping and activation need one).
+  sims_missing?: number;
   // Set when a cancel succeeded but the Razorpay refund failed.
   refund_error?: string;
 }
@@ -200,6 +204,11 @@ export const REFUND_METHOD_LABEL: Record<RefundMethod, string> = {
   razorpay: 'Razorpay',
   other: 'Other',
 };
+
+// PUT /orders/:id/sims — SIM Info tab rows. sim_number must be in the SIM list (null = take the SIM out).
+export interface OrderSimsPayload {
+  devices: { id: number; sim_number: string | null; plan_months: number }[];
+}
 
 // PUT /orders/:id/devices — the full IMEI list of each line sent.
 export interface OrderDevicesPayload {

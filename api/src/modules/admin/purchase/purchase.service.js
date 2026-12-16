@@ -8,6 +8,7 @@ const { calculate } = require('../vendor-invoice/vendor-invoice.service');
 const { formatInr } = require('../../../utils/money');
 const paymentService = require('./purchase-payment.service');
 const paymentRepository = require('./purchase-payment.repository');
+const historyRepository = require('../history/history.repository');
 
 const BILL_TAKEN = 'This bill number is already entered for this supplier';
 
@@ -30,9 +31,14 @@ async function findOrFail(id) {
 
 async function getById(id) {
   const purchase = await findOrFail(id);
-  const [items, payments] = await Promise.all([purchaseRepository.findItems(id), paymentRepository.findByPurchase(id)]);
-  return { ...format(purchase), items, payments: payments.map(paymentService.format) };
+  const [items, payments, history] = await Promise.all([
+    purchaseRepository.findItems(id), paymentRepository.findByPurchase(id), historyRepository.list('purchase', id),
+  ]);
+  return { ...format(purchase), items, payments: payments.map(paymentService.format), history };
 }
+
+// Edit history, newest first (written by notify/admin-notify.js on create / update).
+const history = (id) => historyRepository.list('purchase', id);
 
 async function list(filters, pagination) {
   const result = await purchaseRepository.findAll(filters, pagination);
@@ -139,4 +145,4 @@ async function billFile(id) {
   return { path: filePath, name: purchase.bill_file_name || `${purchase.bill_no}${filePath.slice(filePath.lastIndexOf('.'))}` };
 }
 
-module.exports = { list, getById, options, create, update, remove, billFile };
+module.exports = { history, list, getById, options, create, update, remove, billFile };

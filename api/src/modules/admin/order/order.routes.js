@@ -13,6 +13,7 @@ router.get('/summary', orderController.summary); // before /:id
 router.get('/:id', orderController.getById);
 router.get('/:id/invoice', orderController.invoice);
 router.put('/:id/devices', orderValidation.normalizeDevices, validate(orderValidation.devices), orderController.saveDevices);
+router.put('/:id/sims', orderValidation.normalizeSims, validate(orderValidation.sims), orderController.saveSims);
 router.patch('/:id/status', ...body, validate(orderValidation.status), orderController.setStatus);
 router.post('/:id/refund', orderController.refund); // Razorpay refund (cancelled / returned online orders)
 router.post('/:id/refund-record', formFields(), orderValidation.normalizeReturn, validate(orderValidation.refundRecord), orderController.recordRefund);

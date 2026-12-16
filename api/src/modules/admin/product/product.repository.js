@@ -5,7 +5,7 @@ const { finalPriceSql } = require('../../../utils/pricing');
 
 const COLUMNS = `p.id, p.category_id, c.name AS category_name, p.name, p.slug, p.feature,
   p.short_description, p.long_description, p.feature_list, p.price, p.offer_type, p.offer_value,
-  p.specifications, p.package_details, p.box_contents, p.sort_order, p.is_active,
+  p.specifications, p.package_details, p.box_contents, p.sort_order, p.is_active, p.is_device,
   p.seo_title, p.seo_keywords, p.seo_description, p.seo_canonical_url, p.seo_noindex, p.seo_scripts,
   p.created_at, p.updated_at`;
 
@@ -37,7 +37,7 @@ async function findAll(filters, { limit, offset }) {
     db.query(
       `SELECT p.id, p.category_id, c.name AS category_name, p.name, p.slug, p.feature,
          p.short_description, p.price, p.offer_type, p.offer_value,
-         p.sort_order, p.is_active, p.created_at, p.updated_at,
+         p.sort_order, p.is_active, p.is_device, p.created_at, p.updated_at,
          (SELECT pi.image FROM product_images pi
            WHERE pi.product_id = p.id ORDER BY pi.sort_order, pi.id LIMIT 1) AS main_image,
          (SELECT COUNT(*) FROM product_images pi WHERE pi.product_id = p.id) AS image_count,
@@ -110,7 +110,7 @@ const toParam = (key, value) => (JSON_COLUMNS.has(key) ? JSON.stringify(value) :
 
 const INSERTABLE = ['category_id', 'name', 'slug', 'feature', 'short_description', 'long_description',
   'feature_list', 'price', 'offer_type', 'offer_value',
-  'specifications', 'package_details', 'box_contents', 'sort_order', 'is_active'];
+  'specifications', 'package_details', 'box_contents', 'sort_order', 'is_active', 'is_device'];
 
 async function create(data, client = db.pool) {
   const placeholders = INSERTABLE.map((_, i) => `$${i + 1}`);

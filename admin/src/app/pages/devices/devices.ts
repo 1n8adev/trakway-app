@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { Pagination } from '../../core/models/api.model';
-import { DEVICE_STATUS_BADGE, DEVICE_STATUS_LABEL, Device, DeviceSort, DeviceStatus, DeviceSummary } from '../../core/models/device.model';
+import { DEVICE_STATUS_BADGE, DEVICE_STATUS_LABEL, Device, DeviceSort, DeviceStatus, DeviceSummary, planLabel } from '../../core/models/device.model';
 import { DeviceService } from '../../core/services/device.service';
 import { formatIsoDate } from '../../core/utils/date';
 import { getErrorMessage } from '../../core/utils/http-error';
@@ -22,7 +22,7 @@ const SORTS: { value: DeviceSort; label: string }[] = [
   { value: 'activated', label: 'Recently activated' },
 ];
 
-// Every IMEI saved on an order: activate with the vehicle number, renew the 1-year plan, switch on/off.
+// Every IMEI saved on an order: activate with the vehicle number, renew the customer's plan, switch on/off.
 // Filters live in the URL (the order page links here with ?search=ORD-…).
 @Component({
   selector: 'app-devices',
@@ -41,6 +41,7 @@ export class Devices implements OnInit {
   protected readonly STATUS_LABEL = DEVICE_STATUS_LABEL;
   protected readonly STATUS_BADGE = DEVICE_STATUS_BADGE;
   protected readonly formatIsoDate = formatIsoDate;
+  protected readonly planLabel = planLabel;
   protected readonly sorts = SORTS;
   protected readonly tabs = TABS.map((value) => ({ value, label: value === 'all' ? 'All' : DEVICE_STATUS_LABEL[value] }));
 
@@ -151,6 +152,17 @@ export class Devices implements OnInit {
   // Only devices on confirmed / shipped / delivered orders can be activated (the API enforces it too).
   protected canActivate(d: Device): boolean {
     return ['confirmed', 'shipped', 'delivered'].includes(d.order_status);
+  }
+
+  // The SIM's recharge (paid by Trakway) runs out before the customer's plan, or soon.
+  protected simWarning(d: Device): string | null {
+    if (!d.sim_id) return null;
+    if (!d.sim_recharge_expires_on) return 'SIM not recharged yet';
+    if ((d.sim_days_left ?? 0) < 0) return `SIM recharge expired ${formatIsoDate(d.sim_recharge_expires_on)}`;
+    if (d.expires_on && d.sim_recharge_expires_on < d.expires_on && d.is_active) {
+      return `SIM recharge ends ${formatIsoDate(d.sim_recharge_expires_on)}, before the plan`;
+    }
+    return null;
   }
 
   // "in 32 days", "today", "5 days ago"

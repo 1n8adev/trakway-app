@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { startWith } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
@@ -10,7 +10,7 @@ import { passwordProblem } from '../../core/utils/password-policy';
 import { FIELD_BASE, fieldState } from '../../core/utils/ui';
 import { PasswordField } from '../../shared/password-field/password-field';
 
-// The signed-in admin: profile, role and own password change (signs out every other session).
+// The signed-in admin: profile, role and own password change (signs out every session, this one included, and goes to the login page).
 @Component({
   selector: 'app-account',
   imports: [DatePipe, ReactiveFormsModule, PasswordField],
@@ -33,9 +33,9 @@ import { PasswordField } from '../../shared/password-field/password-field';
         }
       </section>
 
-      <form (ngSubmit)="submit()" class="rounded-md bg-white px-6 py-5 shadow-[0_2px_8px_rgba(47,43,61,0.12)] lg:col-span-3">
+      <form [formGroup]="form" (ngSubmit)="submit()" class="rounded-md bg-white px-6 py-5 shadow-[0_2px_8px_rgba(47,43,61,0.12)] lg:col-span-3">
         <h2 class="text-[16px] font-semibold text-gray-800">Change password</h2>
-        <p class="mb-4 text-[14px] text-gray-500">You stay signed in here; every other device and browser is signed out.</p>
+        <p class="mb-4 text-[14px] text-gray-500">After the change you're signed out everywhere, including here, and need to sign in with the new password.</p>
 
         <app-password-field
           [control]="current"
@@ -93,6 +93,8 @@ export class Account {
   protected readonly current = new FormControl('', { nonNullable: true });
   protected readonly next = new FormControl('', { nonNullable: true });
   protected readonly confirm = new FormControl('', { nonNullable: true });
+  // Binding [formGroup] is what makes (ngSubmit) fire; without it the browser submits and reloads the page.
+  protected readonly form = new FormGroup({ current: this.current, next: this.next, confirm: this.confirm });
   protected readonly saving = signal(false);
   protected readonly submitted = signal(false);
   protected readonly errors = signal<Record<string, string>>({});
@@ -116,15 +118,10 @@ export class Account {
     if (this.confirm.value !== this.next.value) return;
     this.saving.set(true);
     this.auth.changePassword({ current_password: this.current.value, new_password: this.next.value }).subscribe({
-      next: (message) => {
-        this.saving.set(false);
-        this.toast.success(message);
-        this.current.reset('');
-        this.next.reset('');
-        this.confirm.reset('');
-        this.submitted.set(false);
-        this.confirmTouched.set(false);
-        this.auth.refreshProfile().subscribe();
+      next: () => {
+        // Sign out here too, so the admin signs in again with the new password.
+        this.toast.success('Password reset successfully. Please sign in with your new password.');
+        this.auth.logout();
       },
       error: (err) => {
         this.saving.set(false);

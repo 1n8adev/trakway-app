@@ -75,6 +75,8 @@ export class BasicInfoTab implements OnInit, OnDestroy {
     offer_value: [null as number | string | null],
     sort_order: [0, [Validators.required, Validators.pattern(/^-?\d+$/)]],
     is_active: [true],
+    // Tracking device (IMEI + SIM per unit on orders) or accessory.
+    is_device: [true],
   });
 
   protected readonly categories = signal<FlatCategoryOption[]>([]);
@@ -154,6 +156,11 @@ export class BasicInfoTab implements OnInit, OnDestroy {
     if (!type) this.form.controls.offer_value.setValue(null);
     this.form.controls.offer_value.setErrors(null);
     this.form.controls.price.updateValueAndValidity();
+    this.form.markAsDirty();
+  }
+
+  protected onTypeChange(value: string): void {
+    this.form.controls.is_device.setValue(value === 'device');
     this.form.markAsDirty();
   }
 
@@ -262,6 +269,7 @@ export class BasicInfoTab implements OnInit, OnDestroy {
       offer_value: v.offer_type ? Number(v.offer_value) : null,
       sort_order: Number(v.sort_order),
       is_active: v.is_active,
+      is_device: v.is_device,
     };
     if (v.slug.trim()) payload.slug = v.slug.trim();
 
@@ -304,6 +312,7 @@ export class BasicInfoTab implements OnInit, OnDestroy {
       offer_value: product?.offer_value ?? null,
       sort_order: product?.sort_order ?? 0,
       is_active: product?.is_active ?? true,
+      is_device: product?.is_device ?? true,
     });
     this.slugTouched = !!product;
     this.featureList.set([...(product?.feature_list ?? [])]);

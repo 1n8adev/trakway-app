@@ -1,5 +1,5 @@
 // Request validators for devices (admin), used with middlewares/validate.
-const { normalizeVehicle, vehicleError } = require('../../../utils/device');
+const { normalizeVehicle, vehicleError, monthsError } = require('../../../utils/device');
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -15,6 +15,8 @@ function normalize(req, res, next) {
   for (const key of ['activated_on', 'note', 'notes']) {
     if (body[key] !== undefined) body[key] = trimOrNull(body[key]);
   }
+  if (typeof body.months === 'string' && /^\d+$/.test(body.months)) body.months = Number(body.months);
+  if (body.months === '' || body.months === null) delete body.months;
   if (body.is_active === 'true') body.is_active = true;
   if (body.is_active === 'false') body.is_active = false;
   req.body = body;
@@ -55,9 +57,12 @@ function update(body) {
   });
 }
 
-// POST /devices/:id/renew — { note? }
+// POST /devices/:id/renew — { months? (default: the device's plan), note? }
 function renew(body) {
-  return collect({ note: textError(body.note, 500, 'Note') });
+  return collect({
+    months: body.months !== undefined ? monthsError(body.months) : null,
+    note: textError(body.note, 500, 'Note'),
+  });
 }
 
 // PATCH /devices/:id/status — { is_active, note? }
