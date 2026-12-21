@@ -83,6 +83,13 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/technicians/technicians').then((m) => m.Technicians),
       },
       {
+        path: 'device-models',
+        canActivate: [permissionGuard],
+        data: { permission: 'device_models' },
+        title: 'Device Models · Trakway Admin',
+        loadComponent: () => import('./pages/device-models/device-models').then((m) => m.DeviceModels),
+      },
+      {
         path: 'orders',
         canActivate: [permissionGuard],
         data: { permission: 'orders' },

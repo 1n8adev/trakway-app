@@ -16,6 +16,7 @@ export type PermissionModule =
   | 'accessories'
   | 'categories'
   | 'attributes'
+  | 'device_models'
   | 'orders'
   | 'devices'
   | 'sims'

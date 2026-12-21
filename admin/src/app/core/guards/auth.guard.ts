@@ -23,6 +23,7 @@ export const MODULE_HOME: [PermissionModule, string][] = [
   ['accessories', '/accessories'],
   ['categories', '/categories'],
   ['attributes', '/attributes'],
+  ['device_models', '/device-models'],
   ['orders', '/orders'],
   ['devices', '/devices'],
   ['sims', '/sims'],

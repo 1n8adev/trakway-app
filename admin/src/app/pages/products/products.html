@@ -116,7 +116,12 @@
                   </div>
                 </a>
               </td>
-              <td class="px-4 py-3 text-gray-600">{{ p.category_name }}</td>
+              <td class="px-4 py-3 text-gray-600">
+                {{ p.category_name }}
+                @if (p.device_model_code) {
+                  <span class="block text-[13px] text-gray-500">Model {{ p.device_model_code }}</span>
+                }
+              </td>
               <td class="px-4 py-3 text-right whitespace-nowrap">
                 @if (p.has_variants) {
                   @if (p.min_variant_price !== null) {

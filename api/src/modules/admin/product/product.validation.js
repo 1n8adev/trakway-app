@@ -21,9 +21,9 @@ const isBenefitImageField = (name) => BENEFIT_IMAGE_FIELD.test(name);
 // Body fields each admin tab saves. The controller keeps only these for each endpoint.
 const FIELDS = {
   create: ['category_id', 'name', 'slug', 'feature', 'short_description', 'long_description',
-    'feature_list', 'price', 'offer_type', 'offer_value', 'sort_order', 'is_active', 'is_device', 'images'],
+    'feature_list', 'price', 'offer_type', 'offer_value', 'sort_order', 'is_active', 'is_device', 'device_model_id', 'images'],
   basic: ['category_id', 'name', 'slug', 'feature', 'short_description', 'long_description',
-    'feature_list', 'price', 'offer_type', 'offer_value', 'sort_order', 'is_active', 'is_device', 'images', 'remove_image_ids'],
+    'feature_list', 'price', 'offer_type', 'offer_value', 'sort_order', 'is_active', 'is_device', 'device_model_id', 'images', 'remove_image_ids'],
   benefits: ['benefits'],
   specifications: ['specifications'],
   packageDetails: ['package_details'],
@@ -64,6 +64,7 @@ function normalize(req, res, next) {
   const body = { ...(req.body || {}) };
 
   if (body.category_id !== undefined) body.category_id = toIntOrNull(body.category_id);
+  if (body.device_model_id !== undefined) body.device_model_id = toIntOrNull(body.device_model_id);
   if (body.sort_order !== undefined) body.sort_order = toInt(body.sort_order);
   if (body.is_active !== undefined) body.is_active = toBool(body.is_active);
   if (body.is_device !== undefined) body.is_device = toBool(body.is_device);
@@ -249,6 +250,10 @@ function basicErrors(body, { partial }) {
   // Tracking device: units sold need an IMEI + SIM on the order. false = accessory.
   if (body.is_device !== undefined && typeof body.is_device !== 'boolean') {
     errors.is_device = 'is_device must be true or false';
+  }
+  // Tracking platform model; null = not mapped.
+  if (body.device_model_id !== undefined && body.device_model_id !== null && !isPositiveInt(body.device_model_id)) {
+    errors.device_model_id = 'Select a device model';
   }
 
   return errors;

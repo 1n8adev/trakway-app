@@ -1,0 +1,142 @@
+<div class="overflow-hidden rounded-md bg-white shadow-[0_2px_8px_rgba(47,43,61,0.12)]">
+  <!-- Toolbar -->
+  <div class="flex flex-wrap items-center gap-3 px-5 py-5 lg:px-6">
+    <input
+      type="search"
+      placeholder="Code, name, manufacturer, protocol"
+      [(ngModel)]="search"
+      (ngModelChange)="onSearch($event)"
+      aria-label="Search device models"
+      class="h-[42px] w-full rounded-md border border-gray-300 bg-white px-3 text-[15px] text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 sm:w-80"
+    />
+    <div class="ml-auto flex flex-wrap items-center gap-3">
+      @if (hasFilters) {
+        <button type="button" (click)="clearFilters()" class="px-1 text-[14px] font-medium text-brand-500 hover:underline">Clear filters</button>
+      }
+      <select
+        [(ngModel)]="status"
+        (ngModelChange)="onFilterChange()"
+        aria-label="Filter by status"
+        class="h-[42px] rounded-md border border-gray-300 bg-white px-3 pr-8 text-[15px] text-gray-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+      >
+        <option value="">All status</option>
+        <option value="active">Active</option>
+        <option value="inactive">Inactive</option>
+      </select>
+      @if (auth.can('device_models', 'create')) {
+        <button
+          type="button"
+          (click)="openForm()"
+          class="flex h-[42px] items-center gap-2 rounded-md bg-gradient-to-r from-brand-600 to-brand-500 px-5 text-[15px] font-medium text-white shadow-[0_2px_6px_rgba(231,95,0,0.35)] transition hover:brightness-105 focus-visible:ring-4 focus-visible:ring-brand-600/30 focus-visible:outline-none"
+        >
+          <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          Add Device Model
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="overflow-x-auto border-t border-gray-200">
+    <table class="w-full min-w-[1060px] text-left">
+      <thead>
+        <tr class="border-b border-gray-200 text-[13px] font-medium tracking-wide text-gray-800 uppercase">
+          <th class="py-4 pr-4 pl-5 font-medium lg:pl-6">Model code</th>
+          <th class="px-4 py-4 font-medium">Display name</th>
+          <th class="px-4 py-4 font-medium">Protocol</th>
+          <th class="px-4 py-4 font-medium">Products</th>
+          <th class="px-4 py-4 font-medium">Created</th>
+          <th class="px-4 py-4 font-medium">Modified</th>
+          <th class="px-4 py-4 font-medium">Status</th>
+          <th class="py-4 pr-5 pl-4 text-right font-medium lg:pr-6">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="text-[15px]" [class.opacity-60]="loading() && models().length">
+        @if (loading() && !models().length) {
+          @for (_ of [1, 2, 3, 4, 5]; track $index) {
+            <tr class="border-b border-gray-200">
+              <td colspan="8" class="px-6 py-5"><div class="h-3.5 w-full animate-pulse rounded bg-gray-100"></div></td>
+            </tr>
+          }
+        } @else if (error()) {
+          <tr>
+            <td colspan="8" class="px-6 py-14 text-center">
+              <p class="text-red-600">{{ error() }}</p>
+              <button type="button" class="mt-2 font-medium text-brand-500 hover:underline" (click)="load()">Try again</button>
+            </td>
+          </tr>
+        } @else {
+          @for (m of models(); track m.id) {
+            <tr class="border-b border-gray-200 align-top transition hover:bg-gray-50" [class.opacity-60]="busyId() === m.id">
+              <td class="py-3.5 pr-4 pl-5 font-mono text-[14px] font-medium whitespace-nowrap text-gray-800 lg:pl-6">{{ m.model_code }}</td>
+              <td class="px-4 py-3.5">
+                <p class="font-medium text-gray-800">{{ m.display_name }}</p>
+                <p class="text-[14px] text-gray-500">{{ m.manufacturer ?? '—' }}</p>
+              </td>
+              <td class="px-4 py-3.5 font-mono text-[14px] whitespace-nowrap text-gray-600">{{ m.protocol ?? '—' }}</td>
+              <td class="px-4 py-3.5 text-[14px]">
+                @for (p of m.products; track p.id) {
+                  @if (auth.can('products')) {
+                    <a [routerLink]="['/products', p.id, 'edit']" class="block max-w-[220px] truncate text-brand-500 hover:underline" [title]="p.name">{{ p.name }}</a>
+                  } @else {
+                    <span class="block max-w-[220px] truncate text-gray-700" [title]="p.name">{{ p.name }}</span>
+                  }
+                } @empty {
+                  <span class="text-gray-400">Not mapped</span>
+                }
+              </td>
+              <td class="px-4 py-3.5 text-[14px] whitespace-nowrap text-gray-600">{{ m.created_at | date: 'd MMM y' }}<br /><span class="text-gray-400">{{ m.created_at | date: 'h:mm a' }}</span></td>
+              <td class="px-4 py-3.5 text-[14px] whitespace-nowrap text-gray-600">{{ m.updated_at | date: 'd MMM y' }}<br /><span class="text-gray-400">{{ m.updated_at | date: 'h:mm a' }}</span></td>
+              <td class="px-4 py-3.5">
+                <span class="rounded px-2.5 py-1 text-[13px] font-medium" [class]="m.is_active ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'">{{ m.is_active ? 'Active' : 'Inactive' }}</span>
+              </td>
+              <td class="py-3.5 pr-5 pl-4 text-right text-[14px] font-medium whitespace-nowrap lg:pr-6">
+                @if (auth.can('device_models', 'edit')) {
+                  <button type="button" (click)="openForm(m)" [disabled]="busyId() === m.id" class="text-brand-500 hover:underline disabled:opacity-50" [attr.aria-label]="'Edit ' + m.model_code">Edit</button>
+                  <button type="button" (click)="toggleStatus(m)" [disabled]="busyId() === m.id" class="ml-4 text-gray-600 hover:underline disabled:opacity-50">{{ m.is_active ? 'Deactivate' : 'Activate' }}</button>
+                }
+                @if (auth.can('device_models', 'delete')) {
+                  <button type="button" (click)="confirmDelete(m)" [disabled]="busyId() === m.id" class="ml-4 text-red-600 hover:underline disabled:opacity-50" [attr.aria-label]="'Delete ' + m.model_code">Delete</button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="px-6 py-14 text-center text-gray-500">{{ hasFilters ? 'No device models match your filters.' : 'No device models yet.' }}</td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Footer -->
+  @if (pagination(); as p) {
+    @if (p.total) {
+      <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-[14px] text-gray-500 lg:px-6">
+        <span>{{ p.total }} {{ p.total === 1 ? 'model' : 'models' }}</span>
+        @if (p.totalPages > 1) {
+          <nav class="flex items-center gap-1.5" aria-label="Pagination">
+            <button
+              type="button"
+              (click)="goTo(page - 1)"
+              [disabled]="page <= 1 || loading()"
+              class="h-9 rounded-md bg-gray-100 px-3 text-gray-600 transition hover:bg-brand-100 hover:text-brand-500 disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <span class="px-2">Page {{ p.page }} of {{ p.totalPages }}</span>
+            <button
+              type="button"
+              (click)="goTo(page + 1)"
+              [disabled]="page >= p.totalPages || loading()"
+              class="h-9 rounded-md bg-gray-100 px-3 text-gray-600 transition hover:bg-brand-100 hover:text-brand-500 disabled:opacity-50"
+            >
+              Next
+            </button>
+          </nav>
+        }
+      </div>
+    }
+  }
+</div>

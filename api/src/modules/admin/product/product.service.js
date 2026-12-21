@@ -6,6 +6,7 @@ const { cleanHtml } = require('../../../utils/html');
 const { pricing } = require('../../../utils/pricing');
 const { withTransaction } = require('../../../config/db');
 const categoryRepository = require('../category/category.repository');
+const deviceModelRepository = require('../device-model/device-model.repository');
 const productRepository = require('./product.repository');
 const variantService = require('./product-variant.service');
 const { MIN_IMAGES, MAX_IMAGES } = require('./product.validation');
@@ -47,6 +48,19 @@ async function assertCategoryExists(categoryId) {
   if (!(await categoryRepository.findById(categoryId))) {
     throw ApiError.badRequest('Validation failed', { category_id: 'Category not found' });
   }
+}
+
+// Device model to save: accessories have none; an inactive model can stay on a product but not be newly picked.
+// Returns undefined when nothing changes.
+async function resolveDeviceModel(data, existing = null) {
+  const isDevice = data.is_device ?? existing?.is_device ?? true;
+  if (!isDevice) return null;
+  const id = data.device_model_id;
+  if (!id || id === existing?.device_model_id) return id;
+  const model = await deviceModelRepository.findById(id);
+  const problem = !model ? 'Device model not found' : !model.is_active ? 'This device model is inactive' : null;
+  if (problem) throw ApiError.badRequest('Validation failed', { device_model_id: problem });
+  return id;
 }
 
 // Resolves each benefit's final image: a new upload, or (on update) one of the product's
@@ -134,6 +148,7 @@ async function create(data) {
   const slug = toSlug(data.slug || data.name);
   await assertUnique({ name: data.name, slug });
   await assertCategoryExists(data.category_id);
+  const deviceModelId = await resolveDeviceModel(data);
   const benefits = resolveBenefits(data.benefits || []);
 
   const id = await withTransaction(async (client) => {
@@ -154,6 +169,7 @@ async function create(data) {
       sort_order: data.sort_order ?? 0,
       is_active: data.is_active ?? true,
       is_device: data.is_device ?? true,
+      device_model_id: deviceModelId ?? null,
     }, client);
     await productRepository.addImages(productId, data.images, 0, client);
     await productRepository.replaceBenefits(productId, benefits, client);
@@ -169,6 +185,9 @@ async function update(id, data) {
   const existing = await getDetails(id);
 
   const changes = { ...data, ...resolvePrice(existing, data) };
+  if (data.is_device !== undefined || data.device_model_id !== undefined) {
+    changes.device_model_id = await resolveDeviceModel(data, existing);
+  }
   if (data.slug !== undefined) changes.slug = toSlug(data.slug);
   if (data.feature_list !== undefined) changes.feature_list = data.feature_list.map((item) => item.trim());
   if (data.specifications !== undefined) changes.specifications = cleanSpecifications(data.specifications);

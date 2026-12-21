@@ -22,6 +22,7 @@ const purchaseRoutes = require('./purchase/purchase.routes');
 const stockRoutes = require('./stock/stock.routes');
 const expenseRoutes = require('./expense/expense.routes');
 const settingRoutes = require('./setting/setting.routes');
+const deviceModelRoutes = require('./device-model/device-model.routes');
 const deviceRoutes = require('./device/device.routes');
 const simRoutes = require('./sim/sim.routes');
 const roleRoutes = require('./role/role.routes');
@@ -38,6 +39,7 @@ router.use(authenticate, authorize('admin'), loadAdmin);
 router.use('/products', can('products'), productRoutes);
 router.use('/product-accessories', can('accessories'), productAccessoryRoutes);
 router.use('/categories', can('categories', { viewWith: ['products'] }), categoryRoutes);
+router.use('/device-models', can('device_models', { viewWith: ['products'] }), deviceModelRoutes);
 router.use('/attributes', can('attributes', { viewWith: ['products'] }), attributeRoutes);
 // Order / device POSTs are actions on an existing record (IMEIs, returns, refunds, renewals) = edit.
 router.use('/orders', can('orders', { methods: { POST: 'edit' } }), orderRoutes);

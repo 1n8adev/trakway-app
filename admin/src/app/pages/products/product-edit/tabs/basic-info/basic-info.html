@@ -340,6 +340,28 @@
           </p>
         </div>
 
+        @if (form.controls.is_device.value) {
+          <div>
+            <label for="p-model" class="mb-2 block text-[15px] text-gray-700">Device model</label>
+            <div class="relative">
+              <select id="p-model" formControlName="device_model_id" class="h-[46px] appearance-none pr-10 pl-4" [class]="FIELD_BASE + ' ' + fieldClass('device_model_id')">
+                <option [ngValue]="null">Not mapped</option>
+                @for (m of modelChoices(); track m.id) {
+                  <option [ngValue]="m.id">{{ m.model_code }} · {{ m.display_name }}{{ m.is_active ? '' : ' (inactive)' }}</option>
+                }
+              </select>
+              <svg class="pointer-events-none absolute top-1/2 right-4 h-[18px] w-[18px] -translate-y-1/2 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </div>
+            @if (fieldError('device_model_id'); as msg) {
+              <p class="mt-1.5 text-[13px] text-red-600">{{ msg }}</p>
+            } @else if (deviceModelsState() === 'error') {
+              <p class="mt-1.5 text-[13px] text-red-600">Could not load the device models. Reload the page.</p>
+            } @else if (deviceModelsState() === 'ready' && !modelChoices().length) {
+              <p class="mt-1.5 text-[13px] text-gray-500">No device models yet. Add one in Device Models first.</p>
+            }
+          </div>
+        }
+
         <div>
           <label for="p-status" class="mb-2 block text-[15px] text-gray-700">Status</label>
           <div class="relative">

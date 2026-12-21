@@ -2,6 +2,8 @@ import { Component, OnDestroy, OnInit, computed, effect, inject, input, output, 
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { OfferType, PRODUCT_LIMITS, ProductBasicPayload, ProductDetails, ProductImage } from '../../../../../core/models/product.model';
 import { ProductService } from '../../../../../core/services/product.service';
+import { DeviceModelOption } from '../../../../../core/models/device-model.model';
+import { DeviceModelService } from '../../../../../core/services/device-model.service';
 import { CategoryService } from '../../../../../core/services/category.service';
 import { FlatCategoryOption, flattenCategoryTree } from '../../../../../core/utils/category-tree';
 import { getErrorMessage, getFieldErrors } from '../../../../../core/utils/http-error';
@@ -13,6 +15,7 @@ import { previewPrice, pricingErrors, rupees } from '../../../../../core/utils/p
 
 type Field =
   | 'category_id'
+  | 'device_model_id'
   | 'name'
   | 'slug'
   | 'feature'
@@ -24,6 +27,7 @@ type Field =
 
 const LABELS: Record<Field, string> = {
   category_id: 'Category',
+  device_model_id: 'Device model',
   name: 'Product name',
   slug: 'Slug',
   feature: 'Feature',
@@ -52,6 +56,7 @@ export class BasicInfoTab implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly productService = inject(ProductService);
   private readonly categoryService = inject(CategoryService);
+  private readonly deviceModelService = inject(DeviceModelService);
 
   readonly product = input<ProductDetails | null>(null);
   readonly saved = output<ProductDetails>();
@@ -77,10 +82,18 @@ export class BasicInfoTab implements OnInit, OnDestroy {
     is_active: [true],
     // Tracking device (IMEI + SIM per unit on orders) or accessory.
     is_device: [true],
+    device_model_id: [null as number | null],
   });
 
   protected readonly categories = signal<FlatCategoryOption[]>([]);
   protected readonly categoriesLoading = signal(true);
+
+  protected readonly deviceModels = signal<DeviceModelOption[]>([]);
+  protected readonly deviceModelsState = signal<'loading' | 'ready' | 'error'>('loading');
+  // Active models, plus the product's own one if it was deactivated since.
+  protected readonly modelChoices = computed(() =>
+    this.deviceModels().filter((m) => m.is_active || m.id === this.product()?.device_model_id),
+  );
 
   protected readonly featureList = signal<string[]>([]);
   protected readonly featureDraft = signal('');
@@ -120,6 +133,13 @@ export class BasicInfoTab implements OnInit, OnDestroy {
     this.form.valueChanges.subscribe(updatePreview);
     this.form.controls.name.valueChanges.subscribe((name) => {
       if (!this.slugTouched) this.form.controls.slug.setValue(slugify(name), { emitEvent: false });
+    });
+    this.deviceModelService.options().subscribe({
+      next: (models) => {
+        this.deviceModels.set(models);
+        this.deviceModelsState.set('ready');
+      },
+      error: () => this.deviceModelsState.set('error'),
     });
     this.categoryService.tree().subscribe({
       next: (tree) => {
@@ -270,6 +290,7 @@ export class BasicInfoTab implements OnInit, OnDestroy {
       sort_order: Number(v.sort_order),
       is_active: v.is_active,
       is_device: v.is_device,
+      device_model_id: v.is_device ? v.device_model_id : null,
     };
     if (v.slug.trim()) payload.slug = v.slug.trim();
 
@@ -313,6 +334,7 @@ export class BasicInfoTab implements OnInit, OnDestroy {
       sort_order: product?.sort_order ?? 0,
       is_active: product?.is_active ?? true,
       is_device: product?.is_device ?? true,
+      device_model_id: product?.device_model_id ?? null,
     });
     this.slugTouched = !!product;
     this.featureList.set([...(product?.feature_list ?? [])]);

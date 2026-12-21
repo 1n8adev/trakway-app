@@ -1,0 +1,37 @@
+-- The tracking platform's device models (its GET /v1/device-models, 21 Dec 2026). Codes are kept exactly as sent.
+-- A model that was already typed in by hand gets the platform's details; its status and product mapping stay.
+INSERT INTO device_models (model_code, display_name, manufacturer, protocol) VALUES
+  ('A18',                 'A18 (Fast-05)',                          'Generic',       'a18'),
+  ('AIS140_VEHICLE',      'AIS-140 Compliant Vehicle Tracker',      'Generic',       'ais140'),
+  ('AKEEL-AIS140',        'Akeel (AIS-140)',                        'AKEEL',         'ais140'),
+  ('APMKT-AIS140',        'APMKINGSTRACK APMKT (AIS-140)',          'APMKINGSTRACK', 'ais140'),
+  ('BW02',                'Benway BW02',                            'Benway',        'gt06'),
+  ('BW08',                'Benway BW08',                            'Benway',        'gt06'),
+  ('BW09',                'Benway BW09',                            'Benway',        'gt06'),
+  ('ET300',               'Benway ET300',                           'Benway',        'gt06'),
+  ('FMB125',              'Teltonika FMB125 (Advanced 4G tracker)', 'Teltonika',     'teltonika_codec8'),
+  ('FMB920',              'Teltonika FMB920 (4G GPS Tracker)',      'Teltonika',     'teltonika_codec8'),
+  ('FMB964',              'Teltonika FMB964 (4G + iButton/RFID)',   'Teltonika',     'teltonika_codec8'),
+  ('FMB965',              'Teltonika FMB965 (4G + RFID + fuel)',    'Teltonika',     'teltonika_codec8'),
+  ('FMC920',              'Teltonika FMC920 (4G + CAN bus)',        'Teltonika',     'teltonika_codec8'),
+  ('GK310',               'Concox GK310',                           'Concox',        'gt06'),
+  ('GT02',                'GT02',                                   'Concox',        'gt02'),
+  ('GT06N',               'Concox GT06N',                           'Concox',        'gt06'),
+  ('GT300',               'Concox GT300',                           'Concox',        'gt06'),
+  ('GT800',               'Concox GT800',                           'Concox',        'gt06'),
+  ('HITECH-AIS140',       'Hitech (AIS-140)',                       'HITECH',        'ais140'),
+  ('JAISON-AIS140',       'Jaison (AIS-140)',                       'JAISON',        'ais140'),
+  ('JI09',                'Jimi Ji09',                              'Jimi',          'gt06'),
+  ('JT808-DASHCAM',       'Dashcam (JT808)',                        'Generic',       'jt808'),
+  ('LG300',               'LG300 (Portable)',                       'Concox',        'gt06'),
+  ('NIRBAYAAN-AIS140',    'Nirbayaan (AIS-140)',                    'NIRBAYAAN',     'ais140'),
+  ('S20',                 'WanWay S20',                             'WanWay',        'gt06'),
+  ('UNKNOWN',             'Unknown Model (needs configuration)',    'Unknown',       'teltonika_codec8'),
+  ('V5',                  'V5',                                     'Concox',        'gt06'),
+  ('VEHISAFE-2.0-AIS140', 'AIS 140 VEHISAFE 2.0',                   'VEHISAFE',      'ais140'),
+  ('VT08S',               'Concox VT08S',                           'Concox',        'gt06'),
+  ('VT100L/VT130L',       'iStartek VT100-L / VT130-L',             'iStartek',      'startek'),
+  ('X10',                 'X10 (portable)',                         'Concox',        'gt06')
+ON CONFLICT (LOWER(model_code)) DO UPDATE
+  SET model_code = EXCLUDED.model_code, display_name = EXCLUDED.display_name,
+      manufacturer = EXCLUDED.manufacturer, protocol = EXCLUDED.protocol, updated_at = NOW();

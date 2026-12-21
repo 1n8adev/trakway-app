@@ -17,6 +17,7 @@ type NavIcon =
   | 'coupons'
   | 'orders'
   | 'devices'
+  | 'device-models'
   | 'sims'
   | 'vendors'
   | 'invoices'
@@ -54,6 +55,7 @@ export class AdminLayout implements OnInit {
          { label: 'Product Accessories', path: '/accessories', icon: 'accessories', module: 'accessories' },
         { label: 'Categories', path: '/categories', icon: 'categories', module: 'categories' },
         { label: 'Attributes', path: '/attributes', icon: 'attributes', module: 'attributes' },
+        { label: 'Device Models', path: '/device-models', icon: 'device-models', module: 'device_models' },
 
       ],
     },

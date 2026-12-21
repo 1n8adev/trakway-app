@@ -74,6 +74,7 @@ export interface ProductListItem {
   sort_order: number;
   is_active: boolean;
   is_device: boolean;
+  device_model_code: string | null;
   main_image: string | null;
   image_count: number;
   // Own price (products without combinations); null when priced per combination.
@@ -125,6 +126,10 @@ export interface ProductDetails {
   is_active: boolean;
   // Tracking device: units sold need an IMEI + SIM on the order. false = accessory.
   is_device: boolean;
+  // Tracking platform model (devices only); null = not mapped.
+  device_model_id: number | null;
+  device_model_code: string | null;
+  device_model_name: string | null;
   created_at: string;
   updated_at: string;
   images: ProductImage[];
@@ -143,6 +148,7 @@ export interface ProductFilters {
 
 // Tab 1 fields (POST / and PUT /:id/basic). Image files are sent separately.
 export interface ProductBasicPayload {
+  device_model_id: number | null;
   category_id: number;
   name: string;
   slug?: string;
