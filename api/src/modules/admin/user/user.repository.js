@@ -2,7 +2,7 @@
 // Never selects password_hash.
 const db = require('../../../config/db');
 
-const COLUMNS = `u.id, u.name, u.email, u.phone, u.email_verified_at, (u.email_verified_at IS NOT NULL) AS email_verified,
+const COLUMNS = `u.id, u.tracking_login, u.name, u.email, u.phone, u.email_verified_at, (u.email_verified_at IS NOT NULL) AS email_verified,
   u.is_active, u.last_login_at, u.created_at, u.updated_at`;
 
 // Per-customer order figures (joined as "os"):
@@ -23,14 +23,14 @@ const SORTS = {
   last_order: 'os.last_order_at DESC NULLS LAST, u.id DESC',
 };
 
-// Filters: search (name, email, phone), isActive, verified, hasOrders. sort: newest | orders | spent | last_order.
+// Filters: search (name, email, phone, tracking login), isActive, verified, hasOrders. sort: newest | orders | spent | last_order.
 async function findAll({ search, isActive, verified, hasOrders, sort = 'newest' }, { limit, offset }) {
   const conditions = [];
   const params = [];
   if (search) {
     params.push(`%${search}%`);
     const p = `$${params.length}`;
-    conditions.push(`(u.name ILIKE ${p} OR u.email ILIKE ${p} OR u.phone ILIKE ${p})`);
+    conditions.push(`(u.name ILIKE ${p} OR u.email ILIKE ${p} OR u.phone ILIKE ${p} OR u.tracking_login ILIKE ${p})`);
   }
   if (isActive !== undefined) {
     params.push(isActive);

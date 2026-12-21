@@ -254,6 +254,10 @@
         <h2 class="mb-3 text-[16px] font-semibold text-gray-800">Profile</h2>
         <dl class="space-y-3 text-[14px]">
           <div>
+            <dt class="text-[13px] text-gray-500">Tracking login</dt>
+            <dd class="font-mono text-gray-800">{{ u.tracking_login }}</dd>
+          </div>
+          <div>
             <dt class="text-[13px] text-gray-500">Email</dt>
             <dd class="flex flex-wrap items-center gap-2">
               <a [href]="'mailto:' + u.email" class="break-all text-gray-800 hover:text-brand-500">{{ u.email }}</a>

@@ -33,6 +33,7 @@ export const MODULE_HOME: [PermissionModule, string][] = [
   ['supplier_products', '/supplier-products'],
   ['purchases', '/purchases'],
   ['stock', '/stock'],
+  ['expenses', '/expenses'],
   ['service_bookings', '/service-bookings'],
   ['technicians', '/technicians'],
   ['users', '/users'],

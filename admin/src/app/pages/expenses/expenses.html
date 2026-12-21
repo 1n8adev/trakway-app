@@ -1,0 +1,218 @@
+<!-- Totals -->
+@if (summary(); as s) {
+  <div class="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="rounded-md bg-white px-6 py-5 shadow-[0_2px_8px_rgba(47,43,61,0.12)]">
+      <p class="text-[14px] text-gray-500">This month</p>
+      <p class="mt-1 text-[22px] font-semibold text-gray-800">{{ totals(s.this_month) }}</p>
+    </div>
+    <div class="rounded-md bg-white px-6 py-5 shadow-[0_2px_8px_rgba(47,43,61,0.12)]">
+      <p class="text-[14px] text-gray-500">{{ hasFilters ? 'Total for these filters' : 'Total, all time' }}</p>
+      <p class="mt-1 text-[22px] font-semibold text-gray-800">{{ totals(s.filtered) }}</p>
+    </div>
+    <button type="button" (click)="showStatus('pending')" class="rounded-md bg-white px-6 py-5 text-left shadow-[0_2px_8px_rgba(47,43,61,0.12)] transition hover:ring-1 hover:ring-brand-500">
+      <span class="block text-[14px] text-gray-500">Waiting for approval</span>
+      <span class="mt-1 block text-[22px] font-semibold text-amber-700">{{ totals(s.waiting) }}</span>
+    </button>
+    <button type="button" (click)="showStatus('approved')" class="rounded-md bg-white px-6 py-5 text-left shadow-[0_2px_8px_rgba(47,43,61,0.12)] transition hover:ring-1 hover:ring-brand-500">
+      <span class="block text-[14px] text-gray-500">{{ auth.admin()?.is_super ? 'Approved, to settle' : 'Approved, you will get' }}</span>
+      <span class="mt-1 block text-[22px] font-semibold text-sky-700">{{ totals(s.to_pay) }}</span>
+    </button>
+  </div>
+}
+
+<div class="overflow-hidden rounded-md bg-white shadow-[0_2px_8px_rgba(47,43,61,0.12)]">
+  <!-- Toolbar -->
+  <div class="flex flex-wrap items-center gap-3 px-5 py-5 lg:px-6">
+    <input
+      type="search"
+      placeholder="Search expense, note, name"
+      [(ngModel)]="search"
+      (ngModelChange)="onSearch($event)"
+      aria-label="Search expenses"
+      class="h-[42px] w-full rounded-md border border-gray-300 bg-white px-3 text-[15px] text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 sm:w-60"
+    />
+    <select
+      [(ngModel)]="category"
+      (ngModelChange)="onFilterChange()"
+      aria-label="Filter by category"
+      class="h-[42px] rounded-md border border-gray-300 bg-white px-3 pr-8 text-[15px] text-gray-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+    >
+      <option value="">All categories</option>
+      @for (c of categories; track c) {
+        <option [value]="c">{{ CATEGORY_LABEL[c] }}</option>
+      }
+    </select>
+    <select
+      [(ngModel)]="status"
+      (ngModelChange)="onFilterChange()"
+      aria-label="Filter by status"
+      class="h-[42px] rounded-md border border-gray-300 bg-white px-3 pr-8 text-[15px] text-gray-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+    >
+      <option value="">All status</option>
+      @for (s of statuses; track s) {
+        <option [value]="s">{{ STATUS_LABEL[s] }}</option>
+      }
+    </select>
+    <label class="flex items-center gap-2 text-[14px] text-gray-500">
+      From
+      <input
+        type="date"
+        [(ngModel)]="from"
+        (ngModelChange)="onFilterChange()"
+        class="h-[42px] rounded-md border border-gray-300 bg-white px-3 text-[15px] text-gray-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+      />
+    </label>
+    <label class="flex items-center gap-2 text-[14px] text-gray-500">
+      To
+      <input
+        type="date"
+        [(ngModel)]="to"
+        (ngModelChange)="onFilterChange()"
+        class="h-[42px] rounded-md border border-gray-300 bg-white px-3 text-[15px] text-gray-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+      />
+    </label>
+    @if (hasFilters) {
+      <button type="button" (click)="clearFilters()" class="px-1 text-[14px] font-medium text-brand-500 hover:underline">Clear filters</button>
+    }
+    @if (auth.can('expenses', 'create')) {
+      <button
+        type="button"
+        (click)="openForm()"
+        class="ml-auto flex h-[42px] items-center gap-2 rounded-md bg-gradient-to-r from-brand-600 to-brand-500 px-5 text-[15px] font-medium text-white shadow-[0_2px_6px_rgba(231,95,0,0.35)] transition hover:brightness-105 focus-visible:ring-4 focus-visible:ring-brand-600/30 focus-visible:outline-none"
+      >
+        <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        Add Expense
+      </button>
+    }
+  </div>
+
+  <!-- Table -->
+  <div class="overflow-x-auto border-t border-gray-200">
+    <table class="w-full min-w-[1080px] text-left">
+      <thead>
+        <tr class="border-b border-gray-200 text-[13px] font-medium tracking-wide text-gray-800 uppercase">
+          <th class="py-4 pr-4 pl-5 font-medium lg:pl-6">Date</th>
+          <th class="px-4 py-4 font-medium">Paid for</th>
+          <th class="px-4 py-4 font-medium">Category</th>
+          <th class="px-4 py-4 font-medium">Paid by</th>
+          <th class="px-4 py-4 text-right font-medium">Amount</th>
+          <th class="px-4 py-4 font-medium">Added by</th>
+          <th class="px-4 py-4 font-medium">Status</th>
+          <th class="py-4 pr-5 pl-4 text-right font-medium lg:pr-6">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="text-[15px]" [class.opacity-60]="loading() && expenses().length">
+        @if (loading() && !expenses().length) {
+          @for (_ of [1, 2, 3, 4, 5]; track $index) {
+            <tr class="border-b border-gray-200">
+              <td colspan="8" class="px-6 py-5"><div class="h-3.5 w-full animate-pulse rounded bg-gray-100"></div></td>
+            </tr>
+          }
+        } @else if (error()) {
+          <tr>
+            <td colspan="8" class="px-6 py-14 text-center">
+              <p class="text-red-600">{{ error() }}</p>
+              <button type="button" class="mt-2 font-medium text-brand-500 hover:underline" (click)="load()">Try again</button>
+            </td>
+          </tr>
+        } @else {
+          @for (e of expenses(); track e.id) {
+            <tr class="border-b border-gray-200 align-top transition hover:bg-gray-50" [class.opacity-60]="busyId() === e.id">
+              <td class="py-3.5 pr-4 pl-5 whitespace-nowrap text-gray-600 lg:pl-6">{{ formatDate(e.spent_on) }}</td>
+              <td class="px-4 py-3.5">
+                <p class="font-medium text-gray-800">{{ e.title }}</p>
+                @if (e.notes) {
+                  <p class="mt-0.5 max-w-[320px] text-[14px] break-words whitespace-pre-line text-gray-500">{{ e.notes }}</p>
+                }
+                @if (e.has_attachment) {
+                  <button type="button" (click)="viewBill(e)" class="mt-1 text-[14px] font-medium text-brand-500 hover:underline" [attr.aria-label]="'View bill for ' + e.title">View bill</button>
+                }
+              </td>
+              <td class="px-4 py-3.5 whitespace-nowrap text-gray-600">{{ CATEGORY_LABEL[e.category] }}</td>
+              <td class="px-4 py-3.5 whitespace-nowrap text-gray-600">{{ METHOD_LABEL[e.method] }}</td>
+              <td class="px-4 py-3.5 text-right font-medium whitespace-nowrap text-gray-800">{{ amount(e.amount, e.currency) }}</td>
+              <td class="px-4 py-3.5 whitespace-nowrap text-gray-600">{{ e.created_by_name ?? '—' }}</td>
+              <td class="px-4 py-3.5">
+                @if (e.claim_status; as status) {
+                  <span class="rounded px-2.5 py-1 text-[13px] font-medium whitespace-nowrap" [class]="STATUS_BADGE[status]">{{ STATUS_LABEL[status] }}</span>
+                  @if (status === 'rejected') {
+                    <p class="mt-1.5 max-w-[220px] text-[13px] break-words text-gray-500">{{ e.reject_reason }}</p>
+                  } @else if (e.reimbursed_method; as method) {
+                    <p class="mt-1.5 max-w-[220px] text-[13px] break-words text-gray-500">
+                      {{ formatDate(e.reimbursed_on) }} · {{ METHOD_LABEL[method] }}{{ e.reimbursed_reference ? ' · ' + e.reimbursed_reference : '' }}
+                    </p>
+                  }
+                } @else {
+                  <span class="text-[14px] whitespace-nowrap text-gray-500">Paid by Trakway</span>
+                }
+              </td>
+              <td class="py-3.5 pr-5 pl-4 text-right text-[14px] font-medium whitespace-nowrap lg:pr-6">
+                @if (auth.admin()?.is_super && (e.claim_status === 'pending' || e.claim_status === 'approved')) {
+                  <div class="mb-2 flex justify-end gap-2">
+                    @if (e.claim_status === 'pending') {
+                      <button type="button" (click)="approve(e)" [disabled]="busyId() === e.id" class="rounded bg-green-50 px-3 py-1 text-green-700 hover:bg-green-100 disabled:opacity-50">Approve</button>
+                    }
+                    <button type="button" (click)="openClaim(e, 'pay')" [disabled]="busyId() === e.id" class="rounded bg-brand-50 px-3 py-1 text-brand-600 hover:bg-brand-100 disabled:opacity-50">Settle</button>
+                    <button type="button" (click)="openClaim(e, 'reject')" [disabled]="busyId() === e.id" class="rounded bg-red-50 px-3 py-1 text-red-600 hover:bg-red-100 disabled:opacity-50">Reject</button>
+                  </div>
+                }
+                @if (e.can_edit && auth.can('expenses', 'edit')) {
+                  <button
+                    type="button"
+                    (click)="openForm(e)"
+                    [disabled]="busyId() === e.id"
+                    class="text-brand-500 hover:underline disabled:opacity-50"
+                    [attr.aria-label]="'Edit ' + e.title"
+                  >Edit</button>
+                }
+                @if (e.can_delete && auth.can('expenses', 'delete')) {
+                  <button
+                    type="button"
+                    (click)="confirmDelete(e)"
+                    [disabled]="busyId() === e.id"
+                    class="ml-4 text-red-600 hover:underline disabled:opacity-50"
+                    [attr.aria-label]="'Delete ' + e.title"
+                  >Delete</button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="px-6 py-14 text-center text-gray-500">{{ hasFilters ? 'No expenses match your filters.' : 'No expenses noted yet.' }}</td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Footer -->
+  @if (pagination(); as p) {
+    @if (p.total) {
+      <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-[14px] text-gray-500 lg:px-6">
+        <span>{{ p.total }} {{ p.total === 1 ? 'expense' : 'expenses' }}</span>
+        @if (p.totalPages > 1) {
+          <nav class="flex items-center gap-1.5" aria-label="Pagination">
+            <button
+              type="button"
+              (click)="goTo(page - 1)"
+              [disabled]="page <= 1 || loading()"
+              class="h-9 rounded-md bg-gray-100 px-3 text-gray-600 transition hover:bg-brand-100 hover:text-brand-500 disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <span class="px-2">Page {{ p.page }} of {{ p.totalPages }}</span>
+            <button
+              type="button"
+              (click)="goTo(page + 1)"
+              [disabled]="page >= p.totalPages || loading()"
+              class="h-9 rounded-md bg-gray-100 px-3 text-gray-600 transition hover:bg-brand-100 hover:text-brand-500 disabled:opacity-50"
+            >
+              Next
+            </button>
+          </nav>
+        }
+      </div>
+    }
+  }
+</div>

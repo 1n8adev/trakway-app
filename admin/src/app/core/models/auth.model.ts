@@ -26,6 +26,7 @@ export type PermissionModule =
   | 'supplier_products'
   | 'purchases'
   | 'stock'
+  | 'expenses'
   | 'service_bookings'
   | 'technicians'
   | 'users'

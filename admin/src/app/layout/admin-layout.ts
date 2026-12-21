@@ -24,6 +24,7 @@ type NavIcon =
   | 'supplier-products'
   | 'purchases'
   | 'stock'
+  | 'expenses'
   | 'settings'
   | 'admins'
   | 'roles';
@@ -80,6 +81,10 @@ export class AdminLayout implements OnInit {
         { label: 'Purchases', path: '/purchases', icon: 'purchases', module: 'purchases' },
         { label: 'Stock', path: '/stock', icon: 'stock', module: 'stock' },
       ],
+    },
+    {
+      heading: 'Accounts',
+      items: [{ label: 'Expenses', path: '/expenses', icon: 'expenses', module: 'expenses' }],
     },
     {
       heading: 'Service',

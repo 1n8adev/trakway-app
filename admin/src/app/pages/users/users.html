@@ -30,7 +30,7 @@
       </svg>
       <input
         type="search"
-        placeholder="Name, email, phone"
+        placeholder="Name, email, phone, login"
         [(ngModel)]="search"
         (ngModelChange)="onSearch($event)"
         aria-label="Search customers"
@@ -64,10 +64,11 @@
       </div>
     }
 
-    <table class="w-full min-w-[860px] text-left">
+    <table class="w-full min-w-[980px] text-left">
       <thead>
         <tr class="border-b border-gray-200 text-[13px] font-medium tracking-wide text-gray-800 uppercase">
           <th class="py-4 pr-4 pl-5 font-medium lg:pl-6">Customer</th>
+          <th class="px-4 py-4 font-medium">Tracking login</th>
           <th class="px-4 py-4 font-medium">Phone</th>
           <th class="px-4 py-4 font-medium">Email</th>
           <th class="px-4 py-4 font-medium">Last login</th>
@@ -90,12 +91,12 @@
                   </div>
                 </div>
               </td>
-              <td colspan="6" class="px-4 py-4"><div class="h-3.5 w-full animate-pulse rounded bg-gray-100"></div></td>
+              <td colspan="7" class="px-4 py-4"><div class="h-3.5 w-full animate-pulse rounded bg-gray-100"></div></td>
             </tr>
           }
         } @else if (error()) {
           <tr>
-            <td colspan="7" class="px-6 py-14 text-center">
+            <td colspan="8" class="px-6 py-14 text-center">
               <p class="text-red-600">{{ error() }}</p>
               <button type="button" class="mt-2 font-medium text-brand-500 hover:underline" (click)="load()">Try again</button>
             </td>
@@ -115,6 +116,7 @@
                   </span>
                 </a>
               </td>
+              <td class="px-4 py-3 font-mono text-[14px] whitespace-nowrap text-gray-700">{{ u.tracking_login }}</td>
               <td class="px-4 py-3 whitespace-nowrap">
                 @if (u.phone) {
                   <a [href]="'tel:' + u.phone" class="text-gray-700 hover:text-brand-500">{{ u.phone }}</a>
@@ -190,7 +192,7 @@
             </tr>
           } @empty {
             <tr>
-              <td colspan="7" class="px-6 py-14 text-center text-gray-500">
+              <td colspan="8" class="px-6 py-14 text-center text-gray-500">
                 @if (hasFilters || status) {
                   No customers match your filters.
                 } @else {

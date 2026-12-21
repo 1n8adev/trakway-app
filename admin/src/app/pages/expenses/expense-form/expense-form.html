@@ -1,0 +1,192 @@
+<div class="flex max-h-[90vh] flex-col font-sans">
+  <!-- Header -->
+  <div class="flex items-center justify-between border-b border-gray-200 px-6 py-4">
+    <h2 class="text-[18px] font-semibold text-gray-800">{{ isEdit ? 'Edit Expense' : 'Add Expense' }}</h2>
+    <button
+      type="button"
+      (click)="close()"
+      [disabled]="saving()"
+      class="rounded-md p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40"
+      aria-label="Close"
+    >
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+    </button>
+  </div>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex min-h-0 flex-1 flex-col">
+    <div class="flex-1 overflow-y-auto px-6 py-6">
+      @if (error()) {
+        <div class="mb-5 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-[14px] text-red-700" role="alert">{{ error() }}</div>
+      }
+
+      @if (e?.claim_status === 'rejected') {
+        <div class="mb-5 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-[14px] text-amber-800">
+          Rejected: {{ e?.reject_reason }}. Fix it and save to send it for approval again.
+        </div>
+      }
+
+      <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Whose money was used">
+        @for (p of payers; track p.value) {
+          @let selected = form.controls.paid_from.value === p.value;
+          <button
+            type="button"
+            role="radio"
+            [attr.aria-checked]="selected"
+            (click)="setPayer(p.value)"
+            class="rounded-md border px-4 py-3 text-left transition"
+            [class]="selected ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-gray-300 hover:border-gray-400'"
+          >
+            <span class="block text-[15px] font-medium" [class]="selected ? 'text-brand-500' : 'text-gray-800'">{{ p.label }}</span>
+            <span class="block text-[13px] text-gray-500">{{ p.hint }}</span>
+          </button>
+        }
+      </div>
+
+      <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div class="sm:col-span-2">
+          <label for="expense-title" class="mb-2 block text-[15px] text-gray-700">Paid for <span class="text-red-500">*</span></label>
+          <input
+            id="expense-title"
+            type="text"
+            formControlName="title"
+            [maxlength]="limits.maxTitle"
+            autocomplete="off"
+            placeholder="e.g. Printing, Railway account"
+            class="h-[46px] px-4"
+            [class]="fieldClass('title')"
+          />
+          @if (fieldError('title'); as msg) {
+            <p class="mt-1.5 text-[13px] text-red-600">{{ msg }}</p>
+          }
+        </div>
+
+        <div>
+          <label for="expense-amount" class="mb-2 block text-[15px] text-gray-700">Amount <span class="text-red-500">*</span></label>
+          <div class="flex gap-2">
+            <select
+              formControlName="currency"
+              aria-label="Currency"
+              class="h-[46px] w-24 shrink-0 rounded-md border border-gray-300 bg-white px-3 text-[15px] text-gray-800 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+            >
+              <option value="INR">₹ INR</option>
+              <option value="USD">$ USD</option>
+            </select>
+            <input
+              id="expense-amount"
+              type="text"
+              inputmode="decimal"
+              formControlName="amount"
+              autocomplete="off"
+              placeholder="0.00"
+              class="h-[46px] min-w-0 px-4"
+              [class]="fieldClass('amount')"
+            />
+          </div>
+          @if (fieldError('amount'); as msg) {
+            <p class="mt-1.5 text-[13px] text-red-600">{{ msg }}</p>
+          }
+        </div>
+
+        <div>
+          <label for="expense-date" class="mb-2 block text-[15px] text-gray-700">Date <span class="text-red-500">*</span></label>
+          <input id="expense-date" type="date" formControlName="spent_on" [max]="today" class="h-[46px] px-4" [class]="fieldClass('spent_on')" />
+          @if (fieldError('spent_on'); as msg) {
+            <p class="mt-1.5 text-[13px] text-red-600">{{ msg }}</p>
+          }
+        </div>
+
+        <div>
+          <label for="expense-category" class="mb-2 block text-[15px] text-gray-700">Category <span class="text-red-500">*</span></label>
+          <select id="expense-category" formControlName="category" class="h-[46px] px-4" [class]="fieldClass('category')">
+            <option value="" disabled>Select</option>
+            @for (c of categories; track c[0]) {
+              <option [value]="c[0]">{{ c[1] }}</option>
+            }
+          </select>
+          @if (fieldError('category'); as msg) {
+            <p class="mt-1.5 text-[13px] text-red-600">{{ msg }}</p>
+          }
+        </div>
+
+        <div>
+          <label for="expense-method" class="mb-2 block text-[15px] text-gray-700">Paid by <span class="text-red-500">*</span></label>
+          <select id="expense-method" formControlName="method" class="h-[46px] px-4" [class]="fieldClass('method')">
+            <option value="" disabled>Select</option>
+            @for (m of methods; track m[0]) {
+              <option [value]="m[0]">{{ m[1] }}</option>
+            }
+          </select>
+          @if (fieldError('method'); as msg) {
+            <p class="mt-1.5 text-[13px] text-red-600">{{ msg }}</p>
+          }
+        </div>
+
+        <div class="sm:col-span-2">
+          <p class="mb-2 text-[15px] text-gray-700">
+            Bill
+            @if (form.controls.paid_from.value === 'personal') {
+              <span class="text-red-500">*</span>
+            } @else {
+              <span class="text-[13px] text-gray-400">(optional)</span>
+            }
+          </p>
+          <div class="flex flex-wrap items-center gap-3 rounded-md border border-dashed px-4 py-3 text-[14px]" [class]="fileError() ? 'border-red-400' : 'border-gray-300'">
+            @if (newFile(); as file) {
+              <span class="min-w-0 break-all text-gray-800">{{ file.name }} <span class="text-gray-400">{{ fileSize(file.size) }}</span></span>
+              <button type="button" (click)="newFile.set(null)" class="font-medium text-gray-500 hover:text-red-600">Cancel</button>
+            } @else if (e?.has_attachment) {
+              <span class="min-w-0 break-all" [class]="removeFile() ? 'text-gray-400 line-through' : 'text-gray-800'">{{ e?.attachment_name || 'Bill' }}</span>
+              @if (form.controls.paid_from.value === 'company' || removeFile()) {
+                <button type="button" (click)="removeFile.set(!removeFile())" class="font-medium" [class]="removeFile() ? 'text-brand-500' : 'text-red-500'">{{ removeFile() ? 'Undo remove' : 'Remove' }}</button>
+              }
+            } @else {
+              <span class="text-gray-500">PDF or photo, up to {{ limits.maxFileMb }} MB</span>
+            }
+            <label class="ml-auto cursor-pointer rounded-md bg-gray-100 px-4 py-2 font-medium text-gray-700 transition focus-within:ring-2 focus-within:ring-brand-600 hover:bg-brand-100 hover:text-brand-600">
+              {{ newFile() || e?.has_attachment ? 'Choose another file' : 'Choose file' }}
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" class="sr-only" (change)="onFile($event)" />
+            </label>
+          </div>
+          @if (fileError(); as msg) {
+            <p class="mt-1.5 text-[13px] text-red-600">{{ msg }}</p>
+          }
+        </div>
+
+        <div class="sm:col-span-2">
+          <label for="expense-notes" class="mb-2 block text-[15px] text-gray-700">Note <span class="text-[13px] text-gray-400">(optional)</span></label>
+          <textarea
+            id="expense-notes"
+            formControlName="notes"
+            rows="3"
+            [maxlength]="limits.maxNotes"
+            placeholder="e.g. Pro plan, December"
+            class="px-4 py-3"
+            [class]="fieldClass('notes')"
+          ></textarea>
+          @if (fieldError('notes'); as msg) {
+            <p class="mt-1.5 text-[13px] text-red-600">{{ msg }}</p>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="flex items-center gap-3 border-t border-gray-200 px-6 py-4">
+      <button
+        type="submit"
+        [disabled]="saving()"
+        class="flex h-[42px] items-center justify-center rounded-md bg-gradient-to-r from-brand-600 to-brand-500 px-6 text-[15px] font-medium text-white shadow-[0_2px_6px_rgba(231,95,0,0.35)] transition hover:brightness-105 focus-visible:ring-4 focus-visible:ring-brand-600/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70"
+      >
+        {{ saving() ? 'Saving…' : form.controls.paid_from.value === 'personal' ? 'Send for approval' : isEdit ? 'Save Changes' : 'Add Expense' }}
+      </button>
+      <button
+        type="button"
+        (click)="close()"
+        [disabled]="saving()"
+        class="h-[42px] rounded-md bg-red-50 px-6 text-[15px] font-medium text-red-500 transition hover:bg-red-100 disabled:opacity-50"
+      >
+        Discard
+      </button>
+    </div>
+  </form>
+</div>

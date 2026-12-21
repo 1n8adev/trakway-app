@@ -20,6 +20,7 @@ const supplierRoutes = require('./supplier/supplier.routes');
 const supplierProductRoutes = require('./supplier-product/supplier-product.routes');
 const purchaseRoutes = require('./purchase/purchase.routes');
 const stockRoutes = require('./stock/stock.routes');
+const expenseRoutes = require('./expense/expense.routes');
 const settingRoutes = require('./setting/setting.routes');
 const deviceRoutes = require('./device/device.routes');
 const simRoutes = require('./sim/sim.routes');
@@ -50,6 +51,7 @@ router.use('/suppliers', can('suppliers', { viewWith: ['purchases', 'supplier_pr
 router.use('/supplier-products', can('supplier_products'), supplierProductRoutes);
 router.use('/purchases', can('purchases'), purchaseRoutes);
 router.use('/stock', can('stock'), stockRoutes);
+router.use('/expenses', can('expenses'), expenseRoutes);
 // /options = dropdown lists (Indian states etc.) used by the vendor, supplier and technician forms too.
 router.use('/service-bookings', can('service_bookings', { open: ['/options'] }), serviceBookingRoutes);
 router.use('/technicians', can('technicians', { viewWith: ['service_bookings'] }), technicianRoutes);

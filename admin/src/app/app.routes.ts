@@ -162,6 +162,13 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/stock/stock').then((m) => m.Stock),
       },
       {
+        path: 'expenses',
+        canActivate: [permissionGuard],
+        data: { permission: 'expenses' },
+        title: 'Expenses · Trakway Admin',
+        loadComponent: () => import('./pages/expenses/expenses').then((m) => m.Expenses),
+      },
+      {
         path: 'vendors',
         canActivate: [permissionGuard],
         data: { permission: 'vendors' },

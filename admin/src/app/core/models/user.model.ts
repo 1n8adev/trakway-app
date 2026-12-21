@@ -3,6 +3,8 @@ import { Order, OrderItem } from './order.model';
 // Website customers, from /api/admin/users.
 export interface WebsiteUser {
   id: number;
+  // Login name on the tracking platform: random, created with the account, never changes.
+  tracking_login: string;
   name: string;
   email: string;
   phone: string | null;

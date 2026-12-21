@@ -18,6 +18,7 @@ const MODULES = [
   { key: 'supplier_products', label: 'Supplier Products', group: 'Purchases', actions: ALL },
   { key: 'purchases', label: 'Purchases (incl. payments)', group: 'Purchases', actions: ALL },
   { key: 'stock', label: 'Stock', group: 'Purchases', actions: ['view'] },
+  { key: 'expenses', label: 'Expenses (own only; Super Admin sees all and approves)', group: 'Accounts', actions: ALL },
   { key: 'service_bookings', label: 'Service Bookings', group: 'Service', actions: ['view', 'edit', 'delete'] },
   { key: 'technicians', label: 'Technicians', group: 'Service', actions: ALL },
   { key: 'users', label: 'Website Users', group: 'Customers', actions: ['view', 'edit'] },
