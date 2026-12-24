@@ -126,6 +126,8 @@ export interface ProductDetails {
   is_active: boolean;
   // Tracking device: units sold need an IMEI + SIM on the order. false = accessory.
   is_device: boolean;
+  // true = orders with this product pay the flat shipping fee; false = free shipping.
+  has_shipping_fee: boolean;
   // Tracking platform model (devices only); null = not mapped.
   device_model_id: number | null;
   device_model_code: string | null;
@@ -163,6 +165,7 @@ export interface ProductBasicPayload {
   sort_order: number;
   is_active: boolean;
   is_device: boolean;
+  has_shipping_fee: boolean;
   // Update only: ids of existing gallery images to delete.
   remove_image_ids?: number[];
 }

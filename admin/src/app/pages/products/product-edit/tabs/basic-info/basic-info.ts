@@ -82,6 +82,8 @@ export class BasicInfoTab implements OnInit, OnDestroy {
     is_active: [true],
     // Tracking device (IMEI + SIM per unit on orders) or accessory.
     is_device: [true],
+    // Yes = orders with this product pay the flat shipping fee.
+    has_shipping_fee: [false],
     device_model_id: [null as number | null],
   });
 
@@ -181,6 +183,11 @@ export class BasicInfoTab implements OnInit, OnDestroy {
 
   protected onTypeChange(value: string): void {
     this.form.controls.is_device.setValue(value === 'device');
+    this.form.markAsDirty();
+  }
+
+  protected onShippingFeeChange(value: string): void {
+    this.form.controls.has_shipping_fee.setValue(value === 'yes');
     this.form.markAsDirty();
   }
 
@@ -290,6 +297,7 @@ export class BasicInfoTab implements OnInit, OnDestroy {
       sort_order: Number(v.sort_order),
       is_active: v.is_active,
       is_device: v.is_device,
+      has_shipping_fee: v.has_shipping_fee,
       device_model_id: v.is_device ? v.device_model_id : null,
     };
     if (v.slug.trim()) payload.slug = v.slug.trim();
@@ -334,6 +342,7 @@ export class BasicInfoTab implements OnInit, OnDestroy {
       sort_order: product?.sort_order ?? 0,
       is_active: product?.is_active ?? true,
       is_device: product?.is_device ?? true,
+      has_shipping_fee: product?.has_shipping_fee ?? false,
       device_model_id: product?.device_model_id ?? null,
     });
     this.slugTouched = !!product;

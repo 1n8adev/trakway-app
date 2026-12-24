@@ -15,8 +15,6 @@ const returnService = require('../../order-return/order-return.service');
 // Customers can cancel until the order is shipped.
 const CANCELLABLE = ['pending_payment', 'placed', 'confirmed'];
 
-const SHIPPING_FEE = 0; // free shipping across India
-
 const parseOrderNo = (orderNo) => {
   const match = /^ord-?0*(\d+)$/i.exec(String(orderNo).trim());
   return match ? Number(match[1]) : null;
@@ -56,7 +54,7 @@ function assertCartReady(cart) {
 // Totals shown on the checkout page (optionally with a coupon). Nothing is saved.
 async function summary(userId, { coupon_code: code }) {
   const cart = await cartService.load(userId);
-  const { subtotal } = cart.summary;
+  const { subtotal, shipping_fee: shippingFee } = cart.summary;
   let coupon = null;
   let discount = 0;
   if (code && cart.items.length) {
@@ -69,8 +67,8 @@ async function summary(userId, { coupon_code: code }) {
       mrp_total: cart.summary.mrp_total,
       subtotal,
       coupon_discount: discount,
-      shipping_fee: SHIPPING_FEE,
-      total: round2(subtotal - discount + SHIPPING_FEE),
+      shipping_fee: shippingFee,
+      total: round2(subtotal - discount + shippingFee),
     },
     payment_methods: paymentMethods(),
   };
@@ -125,7 +123,7 @@ async function place(customer, {
     assertCartReady(cart);
     const address = await resolveAddress(customer.id, addressId, client);
     const billing = await resolveBilling(customer.id, billingAddressId, address, client);
-    const { subtotal, mrp_total: mrpTotal } = cart.summary;
+    const { subtotal, mrp_total: mrpTotal, shipping_fee: shippingFee } = cart.summary;
     const applied = code ? await resolveCoupon(code, customer.id, subtotal, { client, lock: true }) : null;
     const discount = applied?.discount ?? 0;
 
@@ -138,8 +136,8 @@ async function place(customer, {
       coupon_id: applied?.coupon.id,
       coupon_code: applied?.coupon.code,
       coupon_discount: discount,
-      shipping_fee: SHIPPING_FEE,
-      total: round2(subtotal - discount + SHIPPING_FEE),
+      shipping_fee: shippingFee,
+      total: round2(subtotal - discount + shippingFee),
       ...addressColumns('ship', address),
       ...addressColumns('bill', billing.address),
       billing_same_as_shipping: billing.same,

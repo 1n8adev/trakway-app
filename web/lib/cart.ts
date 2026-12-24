@@ -29,6 +29,10 @@ export type CartSummary = {
   mrpTotal: number;
   subtotal: number;
   savings: number;
+  // One flat fee per order; 0 = free.
+  shippingFee: number;
+  // subtotal + shippingFee, before any coupon.
+  total: number;
   unavailableCount: number;
 };
 
@@ -55,6 +59,8 @@ export type RawCart = {
     mrp_total: number;
     subtotal: number;
     savings: number;
+    shipping_fee?: number;
+    total?: number;
     unavailable_count: number;
   };
 };
@@ -81,6 +87,8 @@ export function toCart(raw: RawCart): Cart {
       mrpTotal: raw.summary?.mrp_total ?? 0,
       subtotal: raw.summary?.subtotal ?? 0,
       savings: raw.summary?.savings ?? 0,
+      shippingFee: raw.summary?.shipping_fee ?? 0,
+      total: raw.summary?.total ?? raw.summary?.subtotal ?? 0,
       unavailableCount: raw.summary?.unavailable_count ?? 0
     }
   };

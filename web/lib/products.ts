@@ -61,6 +61,8 @@ export type ProductVariant = {
 };
 
 export type ProductDetails = ProductSummary & {
+  // Flat shipping fee per order with this product; 0 = free.
+  shippingFee: number;
   description: string;
   images: string[];
   // Short "at a glance" callouts shown as a 2-column icon grid, e.g. "1 Year Warranty".
@@ -127,6 +129,8 @@ export type RawProductDetails = RawProductSummary & {
     noindex: boolean;
     scripts: string | null;
   } | null;
+  // Flat shipping fee per order with this product; 0 = free.
+  shipping_fee?: number;
   long_description: string | null;
   feature_list: string[] | null;
   specifications: { title: string; description: string }[] | null;
@@ -195,6 +199,7 @@ export function toProductDetails(raw: RawProductDetails, baseUrl: string): Produ
     description: raw.long_description || summary.shortDescription,
     images: images.length > 0 ? images : [summary.image],
     highlights: raw.feature_list ?? [],
+    shippingFee: raw.shipping_fee ?? 0,
     specifications: (raw.specifications ?? []).map((spec) => ({
       title: spec.title,
       rows: parseHtmlTable(spec.description)

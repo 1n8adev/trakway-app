@@ -3,6 +3,7 @@
 const ApiError = require('../../../utils/ApiError');
 const { pricing } = require('../../../utils/pricing');
 const { round2 } = require('../../../utils/money');
+const { shippingFeeFor } = require('../../../utils/shipping');
 const cartRepository = require('./cart.repository');
 
 const MAX_QUANTITY = 10;
@@ -32,6 +33,7 @@ function formatLine(row) {
     variant_label: row.variant_label,
     sku: row.sku,
     quantity: row.quantity,
+    has_shipping_fee: row.has_shipping_fee,
     price: available ? source.price : null,
     final_price: available ? finalPrice : null,
     line_mrp: available ? round2(source.price * row.quantity) : 0,
@@ -46,6 +48,7 @@ function summarize(items) {
   const usable = items.filter((item) => item.available);
   const mrpTotal = round2(usable.reduce((sum, item) => sum + item.line_mrp, 0));
   const subtotal = round2(usable.reduce((sum, item) => sum + item.line_total, 0));
+  const shippingFee = shippingFeeFor(usable);
   return {
     items,
     summary: {
@@ -54,6 +57,8 @@ function summarize(items) {
       mrp_total: mrpTotal,
       subtotal,
       savings: round2(mrpTotal - subtotal),
+      shipping_fee: shippingFee,
+      total: round2(subtotal + shippingFee), // before any coupon
       unavailable_count: items.length - usable.length,
     },
   };

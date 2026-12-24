@@ -100,7 +100,9 @@ export default function OrderConfirmation({ orderNo }: { orderNo: string | null 
             )}
             <div className="flex justify-between gap-4">
               <dt className="text-gray-500">Shipping</dt>
-              <dd className="font-semibold text-green-600">{order.shipping_fee > 0 ? formatPrice(order.shipping_fee) : 'Free'}</dd>
+              <dd className={`font-semibold ${order.shipping_fee > 0 ? 'text-gray-900' : 'text-green-600'}`}>
+                {order.shipping_fee > 0 ? formatPrice(order.shipping_fee) : 'Free'}
+              </dd>
             </div>
             <div className="flex justify-between gap-4 border-t border-gray-200 pt-2">
               <dt className="font-semibold text-gray-900">Total ({order.payment_method === 'razorpay' ? 'Paid online' : 'Cash on Delivery'})</dt>

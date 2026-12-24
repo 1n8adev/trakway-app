@@ -21,9 +21,9 @@ const isBenefitImageField = (name) => BENEFIT_IMAGE_FIELD.test(name);
 // Body fields each admin tab saves. The controller keeps only these for each endpoint.
 const FIELDS = {
   create: ['category_id', 'name', 'slug', 'feature', 'short_description', 'long_description',
-    'feature_list', 'price', 'offer_type', 'offer_value', 'sort_order', 'is_active', 'is_device', 'device_model_id', 'images'],
+    'feature_list', 'price', 'offer_type', 'offer_value', 'sort_order', 'is_active', 'is_device', 'has_shipping_fee', 'device_model_id', 'images'],
   basic: ['category_id', 'name', 'slug', 'feature', 'short_description', 'long_description',
-    'feature_list', 'price', 'offer_type', 'offer_value', 'sort_order', 'is_active', 'is_device', 'device_model_id', 'images', 'remove_image_ids'],
+    'feature_list', 'price', 'offer_type', 'offer_value', 'sort_order', 'is_active', 'is_device', 'has_shipping_fee', 'device_model_id', 'images', 'remove_image_ids'],
   benefits: ['benefits'],
   specifications: ['specifications'],
   packageDetails: ['package_details'],
@@ -68,6 +68,7 @@ function normalize(req, res, next) {
   if (body.sort_order !== undefined) body.sort_order = toInt(body.sort_order);
   if (body.is_active !== undefined) body.is_active = toBool(body.is_active);
   if (body.is_device !== undefined) body.is_device = toBool(body.is_device);
+  if (body.has_shipping_fee !== undefined) body.has_shipping_fee = toBool(body.has_shipping_fee);
   for (const key of ['feature', 'short_description', 'long_description', 'package_details', 'box_contents',
     'seo_title', 'seo_keywords', 'seo_description', 'seo_canonical_url', 'seo_scripts']) {
     if (body[key] !== undefined) body[key] = toStringOrNull(body[key]);
@@ -250,6 +251,10 @@ function basicErrors(body, { partial }) {
   // Tracking device: units sold need an IMEI + SIM on the order. false = accessory.
   if (body.is_device !== undefined && typeof body.is_device !== 'boolean') {
     errors.is_device = 'is_device must be true or false';
+  }
+  // true = orders with this product pay the flat shipping fee (utils/shipping.js).
+  if (body.has_shipping_fee !== undefined && typeof body.has_shipping_fee !== 'boolean') {
+    errors.has_shipping_fee = 'has_shipping_fee must be true or false';
   }
   // Tracking platform model; null = not mapped.
   if (body.device_model_id !== undefined && body.device_model_id !== null && !isPositiveInt(body.device_model_id)) {

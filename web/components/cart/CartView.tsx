@@ -294,10 +294,14 @@ export default function CartView() {
         <dl className="mt-6 space-y-4">
           <SummaryRow label={`Price (${summary.quantityTotal} item${summary.quantityTotal === 1 ? '' : 's'})`} value={formatPrice(summary.mrpTotal)} />
           {summary.savings > 0 && <SummaryRow label="Discount" value={`- ${formatPrice(summary.savings)}`} tone="discount" />}
-          <SummaryRow label="Delivery Fee" value="Free" tone="free" />
+          <SummaryRow
+            label="Shipping"
+            value={summary.shippingFee > 0 ? formatPrice(summary.shippingFee) : 'Free'}
+            tone={summary.shippingFee > 0 ? undefined : 'free'}
+          />
           <div className="flex items-center justify-between gap-4 border-t border-gray-200 pt-4">
             <dt className="font-semibold text-gray-900">Total</dt>
-            <dd className="text-2xl font-bold text-gray-900">{formatPrice(summary.subtotal)}</dd>
+            <dd className="text-2xl font-bold text-gray-900">{formatPrice(summary.total)}</dd>
           </div>
         </dl>
 
@@ -373,7 +377,7 @@ export default function CartView() {
           </Link>
         )}
 
-        <p className="mt-4 text-center text-xs text-gray-500">Inclusive of all taxes · Free shipping across India</p>
+        <p className="mt-4 text-center text-xs text-gray-500">Inclusive of all taxes{summary.shippingFee > 0 ? '' : ' · Free shipping across India'}</p>
       </aside>
     </div>
   );

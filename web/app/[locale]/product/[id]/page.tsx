@@ -15,6 +15,7 @@ import FaqSection from '@/components/FaqSection';
 import { SignalIcon, CheckIcon, WhatsAppIcon } from '@/components/product/icons';
 import { CONTACT_PHONE, whatsappUrl } from '@/lib/contact';
 import { SITE_URL, pageMetadata } from '@/lib/seo';
+import { formatPrice } from '@/lib/format';
 import type { ProductDetails } from '@/lib/products';
 
 type Params = Promise<{ locale: string; id: string }>;
@@ -81,7 +82,9 @@ export default async function ProductDetailsPage({ params }: { params: Params })
   // SIM / app badges + shipping note + divider: sits between the price and the variant options.
   const details = (
     <>
-    <p className="mt-2 text-sm text-gray-500">{t('shippingNote')}</p>
+    <p className="mt-2 text-sm text-gray-500">
+      {product.shippingFee > 0 ? t('shippingFeeNote', { fee: formatPrice(product.shippingFee) }) : t('shippingNote')}
+    </p>
       {/* SIM included + Android / iOS app badges under the price — delete this block to remove them. */}
       <ProductBadges
         labels={{

@@ -363,6 +363,27 @@
         }
 
         <div>
+          <label for="p-shipping" class="mb-2 block text-[15px] text-gray-700">Shipping fee</label>
+          <div class="relative">
+            <select
+              id="p-shipping"
+              [value]="form.controls.has_shipping_fee.value ? 'yes' : 'no'"
+              (change)="onShippingFeeChange($any($event.target).value)"
+              class="h-[46px] appearance-none border-gray-300 pr-10 pl-4 focus:border-brand-600 focus:ring-brand-600/15"
+              [class]="FIELD_BASE"
+              aria-describedby="p-shipping-hint"
+            >
+              <option value="no">No (free shipping)</option>
+              <option value="yes">Yes (₹100 per order)</option>
+            </select>
+            <svg class="pointer-events-none absolute top-1/2 right-4 h-[18px] w-[18px] -translate-y-1/2 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </div>
+          <p id="p-shipping-hint" class="mt-1.5 text-[13px] text-gray-500">
+            {{ form.controls.has_shipping_fee.value ? 'Orders with this product pay ₹100 shipping once, whatever the quantity.' : 'Free, unless another product in the cart has a shipping fee.' }}
+          </p>
+        </div>
+
+        <div>
           <label for="p-status" class="mb-2 block text-[15px] text-gray-700">Status</label>
           <div class="relative">
             <select

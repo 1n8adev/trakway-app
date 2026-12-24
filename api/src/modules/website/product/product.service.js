@@ -1,6 +1,7 @@
 // Business logic for website products. Throws ApiError on rule violations.
 const ApiError = require('../../../utils/ApiError');
 const { pricing } = require('../../../utils/pricing');
+const { shippingFeeFor } = require('../../../utils/shipping');
 const { formatVariant, summarizeAttributes } = require('../../../utils/variants');
 const productRepository = require('./product.repository');
 
@@ -60,6 +61,7 @@ async function getBySlug(slug) {
   const details = formatProduct(row, variants.length);
   return {
     ...details,
+    shipping_fee: shippingFeeFor([product]), // per order, 0 = free
     // Admin "SEO" tab; null fields fall back to the product name / short description on the website.
     seo: { title, keywords, description, canonical_url: canonicalUrl, noindex, scripts },
     min_price: details.has_variants ? Math.min(...finals) : details.final_price,

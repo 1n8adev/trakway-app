@@ -716,7 +716,8 @@ export default function CheckoutView() {
           )}
         </button>
         <p className="mt-3 text-center text-xs text-gray-500">
-          {online ? 'Secure online payment' : 'Cash on Delivery'} · Inclusive of all taxes · Free shipping across India
+          {online ? 'Secure online payment' : 'Cash on Delivery'} · Inclusive of all taxes
+          {totals.shippingFee > 0 ? '' : ' · Free shipping across India'}
         </p>
       </aside>
     </div>

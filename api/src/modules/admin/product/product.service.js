@@ -169,6 +169,7 @@ async function create(data) {
       sort_order: data.sort_order ?? 0,
       is_active: data.is_active ?? true,
       is_device: data.is_device ?? true,
+      has_shipping_fee: data.has_shipping_fee ?? false,
       device_model_id: deviceModelId ?? null,
     }, client);
     await productRepository.addImages(productId, data.images, 0, client);

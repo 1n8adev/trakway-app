@@ -9,7 +9,7 @@ async function findLines(userId, { client = db.pool, lock = false } = {}) {
   const { rows } = await client.query(
     `WITH RECURSIVE ${VISIBLE_CATEGORIES_CTE}
      SELECT ci.id, ci.product_id, ci.variant_id, ci.quantity, ci.created_at,
-       p.name, p.slug, p.price AS product_price, p.offer_type AS product_offer_type, p.offer_value AS product_offer_value,
+       p.name, p.slug, p.has_shipping_fee, p.price AS product_price, p.offer_type AS product_offer_type, p.offer_value AS product_offer_value,
        (${visibleProduct('p')}) AS product_visible,
        EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND ${sellableVariant('v')}) AS has_variants,
        (SELECT pi.image FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order, pi.id LIMIT 1) AS image,

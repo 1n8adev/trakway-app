@@ -5,7 +5,7 @@ const { finalPriceSql } = require('../../../utils/pricing');
 
 const COLUMNS = `p.id, p.category_id, c.name AS category_name, p.name, p.slug, p.feature,
   p.short_description, p.long_description, p.feature_list, p.price, p.offer_type, p.offer_value,
-  p.specifications, p.package_details, p.box_contents, p.sort_order, p.is_active, p.is_device,
+  p.specifications, p.package_details, p.box_contents, p.sort_order, p.is_active, p.is_device, p.has_shipping_fee,
   p.device_model_id, dm.model_code AS device_model_code, dm.display_name AS device_model_name,
   p.seo_title, p.seo_keywords, p.seo_description, p.seo_canonical_url, p.seo_noindex, p.seo_scripts,
   p.created_at, p.updated_at`;
@@ -113,7 +113,8 @@ const toParam = (key, value) => (JSON_COLUMNS.has(key) ? JSON.stringify(value) :
 
 const INSERTABLE = ['category_id', 'name', 'slug', 'feature', 'short_description', 'long_description',
   'feature_list', 'price', 'offer_type', 'offer_value',
-  'specifications', 'package_details', 'box_contents', 'sort_order', 'is_active', 'is_device', 'device_model_id'];
+  'specifications', 'package_details', 'box_contents', 'sort_order', 'is_active', 'is_device',
+  'has_shipping_fee', 'device_model_id'];
 
 async function create(data, client = db.pool) {
   const placeholders = INSERTABLE.map((_, i) => `$${i + 1}`);

@@ -97,6 +97,7 @@
     "notFound": "பொருள் கிடைக்கவில்லை",
     "specifications": "விவரக்குறிப்புகள்",
     "shippingNote": "Inclusive of all taxes · Free shipping across India",
+    "shippingFeeNote": "Inclusive of all taxes · {fee} shipping per order",
     "enquireNow": "Enquire Now",
     "callUsNow": "Call Us Now",
     "whatsappAria": "Chat with us on WhatsApp",
