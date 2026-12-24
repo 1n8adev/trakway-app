@@ -2,6 +2,7 @@ const env = require('./config/env');
 const app = require('./app');
 const { pool, checkConnection } = require('./config/db');
 const paymentService = require('./modules/payment/payment.service');
+const trackingPlatform = require('./modules/tracking-platform/tracking-platform.service');
 
 async function start() {
   try {
@@ -24,8 +25,17 @@ async function start() {
     runExpiry();
   }
 
+  // Retries customers not yet accepted by the tracking platform.
+  let platformTimer = null;
+  if (trackingPlatform.isEnabled()) {
+    const runSync = () => trackingPlatform.syncDue().catch((err) => console.error('Tracking platform job failed:', err.message));
+    platformTimer = setInterval(runSync, 10 * 60 * 1000);
+    runSync();
+  }
+
   const shutdown = () => {
     clearInterval(expiryTimer);
+    clearInterval(platformTimer);
     server.close(() => pool.end().then(() => process.exit(0)));
   };
   process.on('SIGINT', shutdown);

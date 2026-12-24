@@ -9,6 +9,7 @@ const password = require('../../../utils/password');
 const { sendMail } = require('../../../utils/mailer');
 const { otpEmail } = require('../../../utils/emailTemplates');
 const authRepository = require('./auth.repository');
+const trackingPlatform = require('../../tracking-platform/tracking-platform.service');
 
 const OTP_MINUTES = 10;
 const OTP_RESEND_SECONDS = 60;
@@ -27,6 +28,10 @@ const sameHash = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffe
 const passwordFingerprint = (passwordHash) => sha256(passwordHash).slice(0, 16);
 
 const fail = (field, message) => ApiError.badRequest(message, { [field]: message });
+
+const PHONE_TAKEN = 'This mobile number is already registered';
+// At verify time the form has no phone field, so the message says what to do.
+const PHONE_TAKEN_AT_VERIFY = 'This mobile number is already registered to another account. Please register again with a different mobile number.';
 
 // Safe user fields for responses.
 function publicUser(user) {
@@ -133,15 +138,22 @@ async function register({ name, email, phone, password: plain }, meta) {
   if (existing?.email_verified_at) {
     throw ApiError.conflict('This email is already registered. Please log in.', { email: 'This email is already registered' });
   }
+  // One account per mobile number (the tracking platform allows each phone once).
+  if (phone && await authRepository.phoneTaken(phone, existing?.id)) {
+    throw ApiError.conflict(PHONE_TAKEN, { phone: PHONE_TAKEN });
+  }
   const passwordHash = await password.hash(plain);
+  let userId = existing?.id;
   if (existing) {
     await authRepository.updateUser(existing.id, { name, phone: phone ?? null, password_hash: passwordHash });
   } else {
-    await authRepository.createUser({ name, email, phone: phone ?? null, passwordHash }).catch((err) => {
+    userId = await authRepository.createUser({ name, email, phone: phone ?? null, passwordHash }).catch((err) => {
       if (err.code === '23505') throw ApiError.conflict('This email is already registered', { email: 'This email is already registered' });
       throw err;
     });
   }
+  // Encrypted copy for the tracking platform (the account is sent once the email is verified).
+  await trackingPlatform.rememberPassword(userId, plain);
   return sendOtp({ email, purpose: 'register', name });
 }
 
@@ -156,8 +168,15 @@ async function verifyRegistration({ email, otp }, meta) {
   const user = await authRepository.findUserByEmail(email);
   if (!user) throw fail('email', 'No registration found for this email. Please register first.');
   if (user.email_verified_at) throw ApiError.conflict('This email is already verified. Please log in.');
+  // Someone else may have verified the same number since this sign-up started.
+  if (user.phone && await authRepository.phoneTaken(user.phone, user.id)) throw ApiError.conflict(PHONE_TAKEN_AT_VERIFY);
   await checkOtp({ email: user.email, purpose: 'register', code: otp });
-  await authRepository.updateUser(user.id, { email_verified_at: new Date() });
+  await authRepository.updateUser(user.id, { email_verified_at: new Date() }).catch((err) => {
+    // users_verified_phone_unique (migration 045): two verifications of one number at the same moment.
+    if (err.code === '23505' && err.constraint === 'users_verified_phone_unique') throw ApiError.conflict(PHONE_TAKEN_AT_VERIFY);
+    throw err;
+  });
+  trackingPlatform.accountCreated(user.id); // sign-up finished → create the account on the platform
   return startSession(user, meta);
 }
 
@@ -176,6 +195,10 @@ async function login({ email, password: plain }, meta) {
     });
   }
   if (!user.is_active) throw ApiError.forbidden('Your account has been disabled. Please contact support.');
+  // Older customers: keep the password now and create their platform account (no-op once it exists).
+  await trackingPlatform.rememberPasswordIfMissing(user.id, plain)
+    .then(() => trackingPlatform.accountCreated(user.id))
+    .catch((err) => console.error('Saving tracking platform password failed:', err.message));
   return startSession(user, meta);
 }
 
@@ -270,7 +293,9 @@ async function resetPassword({ reset_token: resetToken, password: plain }) {
   await db.withTransaction(async (client) => {
     await authRepository.updateUser(user.id, { password_hash: passwordHash }, client);
     await authRepository.revokeAllRefreshTokens(user.id, client);
+    await trackingPlatform.rememberPassword(user.id, plain, client);
   });
+  trackingPlatform.passwordChanged(user.id); // account already on the platform → send the new password
 }
 
 module.exports = {

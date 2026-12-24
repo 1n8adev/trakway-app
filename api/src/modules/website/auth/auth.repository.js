@@ -24,6 +24,15 @@ async function createUser({ name, email, phone, passwordHash }) {
   return rows[0].id;
 }
 
+// True when another verified customer already uses this mobile number.
+async function phoneTaken(phone, exceptUserId = null) {
+  const { rows } = await db.query(
+    `SELECT 1 FROM users WHERE phone = $1 AND email_verified_at IS NOT NULL AND id IS DISTINCT FROM $2 LIMIT 1`,
+    [phone, exceptUserId],
+  );
+  return rows.length > 0;
+}
+
 // Updates only the given columns (name, phone, password_hash, email_verified_at, last_login_at).
 async function updateUser(id, data, client = db.pool) {
   const fields = ['name', 'phone', 'password_hash', 'email_verified_at', 'last_login_at']
@@ -136,6 +145,7 @@ module.exports = {
   findUserById,
   createUser,
   updateUser,
+  phoneTaken,
   findActiveOtp,
   otpSendStats,
   createOtp,

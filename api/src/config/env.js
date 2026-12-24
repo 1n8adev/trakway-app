@@ -58,6 +58,18 @@ module.exports = {
     pendingMinutes: Number(process.env.RAZORPAY_PENDING_MINUTES) || 30,
     businessName: process.env.RAZORPAY_BUSINESS_NAME || 'Trakway',
   },
+  // Tracking platform: after a customer's first paid order (COD: when placed) their account is sent to
+  // <TRACKING_API_URL>/users with "Authorization: Bearer TRACKING_API_TOKEN"; a later password reset sends it again.
+  // TRACKING_API_URL is the platform's base address (e.g. https://app.example.com/api/v1); each call adds its endpoint.
+  // TRACKING_PASSWORD_KEY encrypts the password copy this needs (keep it secret and never change it).
+  // URL or token empty = nothing is sent (passwords are still saved while the key is set).
+  trackingPlatform: {
+    url: (process.env.TRACKING_API_URL || '').trim().replace(/\/+$/, ''),
+    token: (process.env.TRACKING_API_TOKEN || '').trim(),
+    role: (process.env.TRACKING_API_ROLE || 'operator').trim(),
+    passwordKey: (process.env.TRACKING_PASSWORD_KEY || '').trim(),
+    timeoutMs: Number(process.env.TRACKING_API_TIMEOUT_MS) || 15000,
+  },
   // Comma-separated addresses that get a copy of every new order. Empty = no admin email.
   adminOrderEmails: (process.env.ADMIN_ORDER_EMAIL || '').split(',').map((e) => e.trim()).filter(Boolean),
   // Who gets an email for every "Book a service" request. Empty = same as ADMIN_ORDER_EMAIL.

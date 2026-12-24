@@ -4,6 +4,7 @@ const paymentService = require('../../payment/payment.service');
 const orderRepository = require('./order.repository');
 const deviceService = require('../device/device.service');
 const returnService = require('../../order-return/order-return.service');
+const trackingPlatform = require('../../tracking-platform/tracking-platform.service');
 
 const STATUSES = ['pending_payment', 'placed', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'cancelled', 'refunded'];
@@ -119,6 +120,8 @@ async function setStatus(id, { status, admin_notes: notes, cancel_reason: reason
     throw ApiError.conflict('This order was just updated by someone else. Please refresh and try again.');
   }
   if (status === 'cancelled') await deviceService.releaseForCancelledOrder(id);
+  // Delivered: create the customer's devices on the tracking platform (background, retried on failure).
+  if (status === 'delivered') trackingPlatform.orderDelivered(id);
   // Refunds are manual: the admin records them (or uses "Refund via Razorpay") from the order page.
   return getById(id);
 }
