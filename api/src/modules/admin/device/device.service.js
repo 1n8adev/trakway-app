@@ -3,6 +3,7 @@ const ApiError = require('../../../utils/ApiError');
 const db = require('../../../config/db');
 const deviceRepository = require('./device.repository');
 const simRepository = require('../sim/sim.repository');
+const activationRequests = require('../../activation-request/activation-request.service');
 const { addMonths, addDays, daysBetween, monthsLabel } = require('../../../utils/planDates');
 
 const STATUSES = ['not_activated', 'active', 'expiring', 'expired', 'deactivated', 'released'];
@@ -78,8 +79,10 @@ function checkActivationDate(date, today) {
 
 // First activation: vehicle number + activation date; the customer's plan runs the device's plan_months (from the
 // order line's combination or set on the order's SIM Info tab) from that date. Needs a SIM in the device.
-function activate(id, { vehicle_number: vehicle, activated_on: activatedOn, note }, adminId) {
-  return change(id, async (client, row) => {
+// Also completes the platform's pending activation requests for this device and tells the platform.
+async function activate(id, { vehicle_number: vehicle, activated_on: activatedOn, note }, adminId) {
+  let requestIds = [];
+  const device = await change(id, async (client, row) => {
     if (row.activated_on) throw ApiError.conflict('This device is already activated. Use Renew to extend its plan.');
     if (!ACTIVATE_STATUSES.includes(row.order_status)) {
       throw ApiError.conflict(row.order_status === 'cancelled'
@@ -93,7 +96,10 @@ function activate(id, { vehicle_number: vehicle, activated_on: activatedOn, note
     const expiresOn = addMonths(activatedOn, row.plan_months);
     await deviceRepository.update(client, id, { vehicle_number: vehicle, activated_on: activatedOn, expires_on: expiresOn }, adminId);
     await deviceRepository.addEvent(client, id, { event: 'activated', vehicleNumber: vehicle, newExpiresOn: expiresOn, note, adminId });
+    requestIds = await activationRequests.onDeviceActivated(client, id, adminId);
   });
+  activationRequests.afterActivation(requestIds);
+  return device;
 }
 
 // Corrections: vehicle number, activation date (moves the expiry by the same number of days), notes.

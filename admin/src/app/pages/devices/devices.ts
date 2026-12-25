@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
@@ -11,6 +11,14 @@ import { DeviceService } from '../../core/services/device.service';
 import { formatIsoDate } from '../../core/utils/date';
 import { getErrorMessage } from '../../core/utils/http-error';
 import { DeviceDialog, DeviceDialogData, DeviceDialogMode } from './device-dialog/device-dialog';
+import { ActivationRequest } from '../../core/models/activation-request.model';
+import { ActivationRequestService } from '../../core/services/activation-request.service';
+import { ActivationNotifier } from '../../core/services/activation-notifier.service';
+import {
+  ActivationRequestDialog,
+  ActivationRequestDialogData,
+  ActivationRequestDialogResult,
+} from './activation-request-dialog/activation-request-dialog';
 import { DeviceHistory } from './device-history/device-history';
 
 type Tab = 'all' | DeviceStatus;
@@ -23,7 +31,8 @@ const SORTS: { value: DeviceSort; label: string }[] = [
 ];
 
 // Every IMEI saved on an order: activate with the vehicle number, renew the customer's plan, switch on/off.
-// Filters live in the URL (the order page links here with ?search=ORD-…).
+// Filters live in the URL (the order page links here with ?search=ORD-…; the header bell with ?requested=true).
+// "Customer request" = the tracking platform's activation request: Review → Activate (completes it) or Reject.
 @Component({
   selector: 'app-devices',
   imports: [FormsModule, MatMenuModule, RouterLink],
@@ -35,6 +44,8 @@ export class Devices implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly search$ = new Subject<string>();
+  private readonly requestService = inject(ActivationRequestService);
+  protected readonly activations = inject(ActivationNotifier);
 
   private readonly limit = 20;
 
@@ -50,16 +61,38 @@ export class Devices implements OnInit {
   protected readonly pagination = signal<Pagination | null>(null);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
+  // With ?requested=true: pending requests whose IMEI is on no current device (can only be rejected).
+  protected readonly unmatched = signal<ActivationRequest[]>([]);
 
   protected status: Tab = 'all';
   protected search = '';
   protected sort: DeviceSort = 'newest';
   protected page = 1;
+  protected requested = false;
+  private initialized = false;
 
   constructor() {
     this.search$.pipe(debounceTime(350), distinctUntilChanged(), takeUntilDestroyed()).subscribe(() => {
       this.page = 1;
       this.reload();
+    });
+    // The header bell links here with ?requested=true, also while this page is open.
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
+      const requested = q.get('requested') === 'true';
+      if (!this.initialized || requested === this.requested) return;
+      this.requested = requested;
+      this.page = 1;
+      this.load();
+    });
+    // New requests arrived (pop-up shown): refresh the list so the column is current.
+    let firstRun = true;
+    effect(() => {
+      this.activations.arrivals();
+      if (firstRun) {
+        firstRun = false;
+        return;
+      }
+      untracked(() => this.load());
     });
   }
 
@@ -71,6 +104,8 @@ export class Devices implements OnInit {
     if (sort && SORTS.some((s) => s.value === sort)) this.sort = sort;
     this.search = q.get('search') ?? '';
     this.page = Math.max(1, Number(q.get('page')) || 1);
+    this.requested = q.get('requested') === 'true';
+    this.initialized = true;
     this.load();
   }
 
@@ -78,6 +113,7 @@ export class Devices implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     this.loadSummary();
+    this.loadUnmatched();
     this.deviceService
       .list({
         page: this.page,
@@ -85,6 +121,7 @@ export class Devices implements OnInit {
         status: this.status === 'all' ? undefined : this.status,
         search: this.search.trim() || undefined,
         sort: this.sort,
+        requested: this.requested || undefined,
       })
       .subscribe({
         next: (res) => {
@@ -103,6 +140,17 @@ export class Devices implements OnInit {
       });
   }
 
+  private loadUnmatched(): void {
+    if (!this.requested) {
+      this.unmatched.set([]);
+      return;
+    }
+    this.requestService.list({ status: 'pending', limit: 50 }).subscribe({
+      next: (res) => this.unmatched.set(res.data.filter((r) => r.order_device_id === null)),
+      error: () => this.unmatched.set([]),
+    });
+  }
+
   private loadSummary(): void {
     this.deviceService.summary().subscribe({ next: (s) => this.summary.set(s), error: () => {} });
   }
@@ -115,6 +163,7 @@ export class Devices implements OnInit {
         search: this.search.trim() || null,
         sort: this.sort === 'newest' ? null : this.sort,
         page: this.page > 1 ? this.page : null,
+        requested: this.requested ? 'true' : null,
       },
       replaceUrl: true,
     });
@@ -126,6 +175,12 @@ export class Devices implements OnInit {
     this.status = tab;
     // Expiring / expired lists are most useful soonest-first.
     if (tab === 'expiring' || tab === 'expired') this.sort = 'expiry';
+    this.page = 1;
+    this.reload();
+  }
+
+  protected toggleRequested(): void {
+    this.requested = !this.requested;
     this.page = 1;
     this.reload();
   }
@@ -185,6 +240,28 @@ export class Devices implements OnInit {
         if (!updated) return;
         // Status may have changed tabs; reload so counts and the list stay right.
         this.load();
+        if (mode === 'activate') this.activations.refresh(); // its requests are done now
+      });
+  }
+
+  // The platform's request for this device (or an unmatched one): review, then Activate or Reject.
+  protected review(requestId: number, device: Device | null): void {
+    this.dialog
+      .open<ActivationRequestDialog, ActivationRequestDialogData, ActivationRequestDialogResult>(ActivationRequestDialog, {
+        data: { requestId, canActivate: !!device && !device.activated_on && this.canActivate(device) },
+        width: '540px',
+        autoFocus: false,
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        if (!result) return;
+        if (result.action === 'rejected') {
+          this.load();
+          this.activations.refresh();
+          return;
+        }
+        // Activate in the usual dialog, with the vehicle number the platform sent (editable).
+        if (device) this.open({ ...device, vehicle_number: result.request.vehicle_number ?? device.vehicle_number }, 'activate');
       });
   }
 

@@ -5,6 +5,12 @@ export interface WebsiteUser {
   id: number;
   // Login name on the tracking platform: random, created with the account, never changes.
   tracking_login: string;
+  // The customer's user id on the tracking platform (from its POST /users reply); null until it accepts them.
+  platform_user_id: string | null;
+  platform_synced_at: string | null;
+  // true = waiting to be sent (new account or changed password); platform_sync_error says why the last try failed.
+  platform_sync_needed: boolean;
+  platform_sync_error: string | null;
   name: string;
   email: string;
   phone: string | null;

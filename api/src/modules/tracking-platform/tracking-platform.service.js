@@ -5,17 +5,27 @@
 //    email, role }.
 //  - POST /provision: when an order is delivered. { user: {login_account, user_name, phone} (no password),
 //    devices: [{imei, model_code, name, order_ref}], login_link: true }.
+//  - POST /purchases/{imei}/activate: after an admin activates a device the platform asked for
+//    (TRACKING_CONFIRM_ACTIVATION=true). { event_id, order_ref, vehicle_number, activated_on, expires_on, plan_months }.
+//  - POST /users/{platform_user_id}/login-link: the website's "Monitor" button → { url, expires_at, user_id }.
 // The platform needs the real password, so an encrypted copy is kept (users.platform_password_enc).
 // Failures never break the website / admin flow: the error is saved and the job in server.js retries.
 const env = require('../../config/env');
+const ApiError = require('../../utils/ApiError');
 const secretBox = require('../../utils/secretBox');
 const repository = require('./tracking-platform.repository');
+const activationRequests = require('../activation-request/activation-request.repository');
 
 const config = env.trackingPlatform;
 const RETRY_MINUTES = 15;
 const BATCH_SIZE = 20;
 // Platform endpoints, added to TRACKING_API_URL (the base, e.g. https://app.example.com/api/v1).
-const ENDPOINTS = { users: '/users', provision: '/provision' };
+const ENDPOINTS = {
+  users: '/users',
+  provision: '/provision',
+  activate: (imei) => `/purchases/${encodeURIComponent(imei)}/activate`,
+  loginLink: (platformUserId) => `/users/${encodeURIComponent(platformUserId)}/login-link`,
+};
 
 const NO_PASSWORD = 'No password on file yet: sent after the customer next logs in or resets the password';
 const BAD_PASSWORD = 'Saved password can not be decrypted (TRACKING_PASSWORD_KEY changed?)';
@@ -153,7 +163,19 @@ async function syncUser(userId) {
       await repository.markFailed(userId, result.error);
       return false;
     }
-    await repository.markSynced(userId, user.platform_password_enc);
+    // The platform's own id for this customer, e.g. {"id": "09f4…", "login_account": "tw-…", "created": false}.
+    const platformUserId = typeof result.body?.id === 'string' && result.body.id ? result.body.id.slice(0, 64) : null;
+    if (!platformUserId) log(subject, 'reply has no user id, nothing saved for it');
+    try {
+      await repository.markSynced(userId, user.platform_password_enc, platformUserId);
+    } catch (err) {
+      if (err.code !== '23505') throw err;
+      const error = `Platform user id ${platformUserId} is already saved on another customer`;
+      log(subject, error);
+      await repository.markFailed(userId, error);
+      return false;
+    }
+    if (platformUserId) log(subject, `saved platform user id ${platformUserId}${result.body.created === false ? ' (already existed on the platform)' : ''}`);
     return true;
   });
 }
@@ -203,7 +225,87 @@ async function provisionOrder(orderId) {
   });
 }
 
+// ---- login link: the customer opens the platform already logged in ----
+
+const SETTING_UP = 'Your tracking account is being set up. Please try again in a few minutes.';
+const LINK_FAILED = 'Could not open live tracking right now. Please try again.';
+
+// Only follow links to the platform's own site (https, same host as TRACKING_API_URL or its parent domain).
+function isPlatformUrl(value) {
+  try {
+    const link = new URL(value);
+    const api = new URL(config.url);
+    const site = api.hostname.split('.').slice(-2).join('.');
+    return link.protocol === 'https:' && (link.hostname === api.hostname || link.hostname === site || link.hostname.endsWith(`.${site}`));
+  } catch {
+    return false;
+  }
+}
+
+// A one-time login link for this customer → { url, expires_at }. Throws ApiError for the website.
+async function loginLink(userId) {
+  const subject = `user ${userId}`;
+  if (!isEnabled()) {
+    log(subject, `login link ${missingConfig()}`);
+    throw new ApiError(503, 'Live tracking is not available right now.');
+  }
+  let user = await repository.findForSync(userId);
+  if (!user?.platform_user_id && user?.platform_password_enc) {
+    // Not on the platform yet (or sent before we kept its id): try sending the account now.
+    await repository.markAccountReady(userId);
+    await syncUser(userId);
+    user = await repository.findForSync(userId);
+  }
+  if (!user?.platform_user_id) {
+    log(subject, 'login link refused, no platform user id yet');
+    throw ApiError.conflict(SETTING_UP);
+  }
+  const result = await post(subject, ENDPOINTS.loginLink(user.platform_user_id), {}, null, 'login link');
+  if (!result.ok) throw new ApiError(502, LINK_FAILED);
+  const { url, expires_at: expiresAt } = result.body || {};
+  if (typeof url !== 'string' || !isPlatformUrl(url)) {
+    log(subject, 'login link reply has no usable platform url');
+    throw new ApiError(502, LINK_FAILED);
+  }
+  return { url, expires_at: expiresAt ?? null };
+}
+
+// ---- activation: tell the platform the admin activated the device it asked for ----
+
+const confirmsActivations = () => isEnabled() && config.confirmActivation;
+
+// Sends one confirmation if it is due. Returns true when the platform accepted it.
+async function confirmActivation(requestId) {
+  const subject = `activation request ${requestId}`;
+  if (!confirmsActivations()) return false;
+  return once(`activation:${requestId}`, async () => {
+    const request = await activationRequests.findForConfirm(requestId);
+    if (!request?.platform_confirm_needed || request.status !== 'activated') return false;
+    const payload = {
+      event_id: request.event_id,
+      order_ref: request.order_no,
+      vehicle_number: request.vehicle_number,
+      activated_on: request.activated_on,
+      expires_on: request.expires_on,
+      plan_months: request.plan_months,
+    };
+    const result = await post(subject, ENDPOINTS.activate(request.imei), payload, null, request.imei);
+    if (!result.ok) {
+      await activationRequests.markConfirmFailed(requestId, result.error);
+      return false;
+    }
+    await activationRequests.markConfirmed(requestId);
+    return true;
+  });
+}
+
 // ---- triggers for other modules: never throw, never wait ----
+
+function activationConfirmed(requestId) {
+  if (!requestId) return;
+  confirmActivation(requestId).catch(logError('activation confirm'));
+}
+
 
 function accountCreated(userId) {
   if (!userId) return;
@@ -229,6 +331,11 @@ async function syncDue() {
   for (const id of await repository.findDueOrders(RETRY_MINUTES, BATCH_SIZE)) {
     await provisionOrder(id).catch(logError('provision retry'));
   }
+  if (confirmsActivations()) {
+    for (const id of await activationRequests.findDueConfirms(RETRY_MINUTES, BATCH_SIZE)) {
+      await confirmActivation(id).catch(logError('activation confirm retry'));
+    }
+  }
 }
 
 module.exports = {
@@ -237,6 +344,10 @@ module.exports = {
   rememberPasswordIfMissing,
   syncUser,
   provisionOrder,
+  loginLink,
+  confirmsActivations,
+  confirmActivation,
+  activationConfirmed,
   accountCreated,
   passwordChanged,
   orderDelivered,

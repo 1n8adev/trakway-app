@@ -26,7 +26,8 @@ async function markAccountReady(userId) {
 
 async function findForSync(userId) {
   const { rows } = await db.query(
-    `SELECT id, tracking_login, name, email, phone, platform_password_enc, platform_synced_at, platform_sync_needed
+    `SELECT id, tracking_login, name, email, phone, platform_password_enc, platform_synced_at, platform_sync_needed,
+       platform_user_id
      FROM users WHERE id = $1`,
     [userId],
   );
@@ -34,13 +35,15 @@ async function findForSync(userId) {
 }
 
 // Success. Only clears the flag if the password did not change while the request was running.
-async function markSynced(userId, sentEncrypted) {
+// platformUserId = the platform's user id from its reply (null keeps the saved one).
+async function markSynced(userId, sentEncrypted, platformUserId = null) {
   await db.query(
     `UPDATE users SET platform_synced_at = COALESCE(platform_synced_at, NOW()), platform_sync_attempted_at = NOW(),
        platform_sync_error = NULL,
-       platform_sync_needed = platform_password_enc IS DISTINCT FROM $2
+       platform_sync_needed = platform_password_enc IS DISTINCT FROM $2,
+       platform_user_id = COALESCE($3, platform_user_id)
      WHERE id = $1`,
-    [userId, sentEncrypted],
+    [userId, sentEncrypted, platformUserId],
   );
 }
 

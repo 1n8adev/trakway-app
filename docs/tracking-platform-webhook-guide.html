@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trakway ⇄ Tracking Platform — Integration Guide</title>
+<style>
+  :root {
+    --ink: #1f2430; --muted: #5b6475; --line: #e3e6ec; --bg: #f7f8fa; --card: #fff;
+    --brand: #4338ca; --brand-soft: #eef0ff; --ok: #166534; --ok-soft: #ecfdf3;
+    --warn: #92400e; --warn-soft: #fff7e6; --bad: #b42318; --bad-soft: #fef1f0;
+    --code-bg: #0f172a; --code-ink: #e2e8f0;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  .wrap { display: grid; grid-template-columns: 240px minmax(0, 1fr); max-width: 1180px; margin: 0 auto; gap: 40px; padding: 32px 24px 80px; }
+  nav { position: sticky; top: 24px; align-self: start; font-size: 14px; }
+  nav p { margin: 0 0 8px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-size: 12px; }
+  nav a { display: block; padding: 5px 10px; color: var(--muted); text-decoration: none; border-left: 2px solid var(--line); }
+  nav a:hover { color: var(--brand); border-color: var(--brand); }
+  main { min-width: 0; }
+  header { margin-bottom: 32px; }
+  header .tag { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--brand); background: var(--brand-soft); padding: 4px 10px; border-radius: 99px; }
+  h1 { font-size: 32px; line-height: 1.2; margin: 12px 0 8px; }
+  header p { color: var(--muted); margin: 0; max-width: 680px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px 30px; margin-bottom: 24px; }
+  h2 { font-size: 22px; margin: 0 0 14px; scroll-margin-top: 24px; }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  p, li { max-width: 760px; }
+  code { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #f1f3f7; padding: 1px 6px; border-radius: 5px; }
+  pre { position: relative; margin: 12px 0; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font: 13.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  pre code { background: none; padding: 0; color: inherit; font: inherit; white-space: pre; }
+  .copy { position: absolute; top: 8px; right: 8px; font: 600 12px system-ui, sans-serif; color: #cbd5e1; background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .copy:hover { color: #fff; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; background: #fafbfc; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+  .req { background: var(--bad-soft); color: var(--bad); }
+  .rec { background: var(--warn-soft); color: var(--warn); }
+  .opt { background: #f1f3f7; color: var(--muted); }
+  .s2 { background: var(--ok-soft); color: var(--ok); }
+  .s4 { background: var(--warn-soft); color: var(--warn); }
+  .s5 { background: var(--bad-soft); color: var(--bad); }
+  .note { border-left: 4px solid var(--brand); background: var(--brand-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .warn { border-left-color: #d97706; background: var(--warn-soft); }
+  .flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 16px 0 4px; }
+  .step { border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 14px; background: #fcfcfd; }
+  .step b { display: block; font-size: 12px; color: var(--brand); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+  .step.them { background: var(--brand-soft); border-color: #c7cbfb; }
+  .legend { font-size: 13px; color: var(--muted); }
+  .tabs { display: flex; gap: 6px; margin-top: 12px; }
+  .tabs button { font: 600 13px system-ui, sans-serif; border: 1px solid var(--line); background: #fff; color: var(--muted); padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .tab-panel[hidden] { display: none; }
+  ol.check { padding-left: 22px; }
+  ol.check li { margin: 6px 0; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; margin-top: 32px; }
+  @media (max-width: 900px) {
+    .wrap { grid-template-columns: 1fr; }
+    nav { position: static; }
+    .flow { grid-template-columns: 1fr; }
+    section { padding: 22px 18px; }
+  }
+  @media print {
+    nav, .copy, .tabs { display: none; }
+    .wrap { display: block; }
+    .tab-panel[hidden] { display: block; }
+    section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav aria-label="Contents">
+    <p>Contents</p>
+    <a href="#overview">1. Overview</a>
+    <a href="#endpoint">2. Webhook endpoint</a>
+    <a href="#signature">3. Signing requests</a>
+    <a href="#payload">4. Payload</a>
+    <a href="#replies">5. Replies &amp; retries</a>
+    <a href="#code">6. Code examples</a>
+    <a href="#test">7. Test vector</a>
+    <a href="#ourcalls">8. Calls Trakway makes</a>
+    <a href="#checklist">9. Go-live checklist</a>
+    <a href="#questions">10. Open questions</a>
+  </nav>
+
+  <main>
+    <header>
+      <span class="tag">For the tracking platform team</span>
+      <h1>Trakway ⇄ Tracking Platform<br>Integration Guide</h1>
+      <p>How to tell Trakway that a customer activated a device on your platform: the webhook endpoint, how to sign each request, the payload, and what our replies mean.</p>
+    </header>
+
+    <section id="overview">
+      <h2>1. Overview</h2>
+      <p>Trakway sells GPS devices on its website. Each unit has an IMEI. When an order is delivered, Trakway sends you the customer and their devices. When the customer activates a device on your platform, <strong>you call our webhook</strong>. A Trakway admin then checks it and activates the device on our side.</p>
+      <div class="flow" role="list">
+        <div class="step" role="listitem"><b>1 · Trakway</b>Customer signs up → <code>POST /users</code></div>
+        <div class="step" role="listitem"><b>2 · Trakway</b>Order delivered → <code>POST /provision</code></div>
+        <div class="step them" role="listitem"><b>3 · You</b>Customer activates a device → <strong>call our webhook</strong></div>
+        <div class="step" role="listitem"><b>4 · Trakway</b>Admin reviews and activates the device</div>
+        <div class="step" role="listitem"><b>5 · Trakway</b>Confirms back → <code>POST /purchases/{imei}/activate</code>*</div>
+      </div>
+      <p class="legend">Highlighted = the step this guide covers. * Waiting for you to confirm this endpoint (see <a href="#questions">open questions</a>).</p>
+      <div class="note">Nothing is activated automatically on our side. Every request is reviewed by a Trakway admin, so a wrong or duplicate request can't switch a device on.</div>
+    </section>
+
+    <section id="endpoint">
+      <h2>2. Webhook endpoint</h2>
+      <pre><code>POST https://api.trakwaytechnologies.com/api/webhooks/tracking-platform
+Content-Type: application/json
+X-Trakway-Signature: t=&lt;unix seconds&gt;,v1=&lt;signature&gt;</code></pre>
+      <table>
+        <tr><th>Rule</th><th>Value</th></tr>
+        <tr><td>Method</td><td><code>POST</code> only. A <code>GET</code> returns 404.</td></tr>
+        <tr><td>Transport</td><td>HTTPS only</td></tr>
+        <tr><td>Body</td><td>JSON, up to 64 KB</td></tr>
+        <tr><td>Rate limit</td><td>120 requests per minute</td></tr>
+        <tr><td>Timeout</td><td>Treat no reply within 10 seconds as a failure and retry</td></tr>
+        <tr><td>Shared secret</td><td>Sent to you separately by Trakway. Never put it in code repositories, logs or URLs.</td></tr>
+      </table>
+    </section>
+
+    <section id="signature">
+      <h2>3. Signing requests</h2>
+      <p>Every request must carry the <code>X-Trakway-Signature</code> header. We refuse anything unsigned, wrongly signed, or older than 5 minutes.</p>
+      <ol>
+        <li>Take the current time in Unix seconds: <code>t</code>.</li>
+        <li>Build the exact JSON body you will send: <code>body</code>.</li>
+        <li>Compute <code>v1 = HMAC-SHA256(key = shared secret, message = t + "." + body)</code>, as lowercase hex.</li>
+        <li>Send the header <code>X-Trakway-Signature: t=&lt;t&gt;,v1=&lt;v1&gt;</code> with exactly that body.</li>
+      </ol>
+      <div class="note warn"><strong>Sign the exact bytes you send.</strong> If your HTTP library re-formats or re-encodes the JSON after you sign it, the signature won't match. Serialize once, sign that string, and send that same string.</div>
+      <h3>Clock and replays</h3>
+      <p>If <code>t</code> is more than 5 minutes away from our clock, we refuse the request (401). Keep your servers' clocks in sync (NTP). Retries must be <strong>re-signed with a new <code>t</code></strong>, but keep the same <code>event_id</code>.</p>
+      <h3>Changing the secret</h3>
+      <p>When the secret changes, Trakway accepts both the old and the new secret for a short period, so you can switch without downtime.</p>
+    </section>
+
+    <section id="payload">
+      <h2>4. Payload</h2>
+      <p>One event per request. Today the only event is <code>device.activated</code>.</p>
+      <pre><code>{
+  "event_id": "evt_01HXYZ9K2M",
+  "event": "device.activated",
+  "occurred_at": "2026-12-25T10:00:00.000Z",
+  "data": {
+    "imei": "357542056928328",
+    "order_ref": "ORD-000033",
+    "user_id": "e266a7ae-d315-46ca-a71e-0d00bd8aa63d",
+    "login_account": "tw-5g5vvr5c9j",
+    "vehicle_number": "TN38AB1234",
+    "activated_at": "2026-12-25T09:59:00.000Z"
+  }
+}</code></pre>
+      <table>
+        <tr><th>Field</th><th>Need</th><th>Description</th></tr>
+        <tr><td><code>event_id</code></td><td><span class="pill req">Required</span></td><td>Your unique id for this event. <strong>The same value on every retry</strong>, so we save it only once. Letters, digits and <code>_ . : -</code>, up to 100 characters.</td></tr>
+        <tr><td><code>event</code></td><td><span class="pill req">Required</span></td><td><code>device.activated</code></td></tr>
+        <tr><td><code>occurred_at</code></td><td><span class="pill opt">Optional</span></td><td>When the event happened, ISO 8601 (UTC).</td></tr>
+        <tr><td><code>data.imei</code></td><td><span class="pill req">Required</span></td><td>15-digit IMEI with a valid check digit.</td></tr>
+        <tr><td><code>data.order_ref</code></td><td><span class="pill rec">Recommended</span></td><td>Trakway order number from <code>/provision</code> (<code>order_ref</code>, e.g. <code>ORD-000033</code>).</td></tr>
+        <tr><td><code>data.user_id</code></td><td><span class="pill rec">Recommended</span></td><td>Your user id for the customer.</td></tr>
+        <tr><td><code>data.login_account</code></td><td><span class="pill rec">Recommended</span></td><td>The customer's login (<code>tw-…</code>) that Trakway created.</td></tr>
+        <tr><td><code>data.vehicle_number</code></td><td><span class="pill opt">Optional</span></td><td>Vehicle registration number, if the customer entered one.</td></tr>
+        <tr><td><code>data.activated_at</code></td><td><span class="pill rec">Recommended</span></td><td>When the customer activated it, ISO 8601 (UTC).</td></tr>
+      </table>
+      <p>We use the recommended fields to check the request against our records: the IMEI must be on that order, belong to that customer, and the order must be delivered. A request that doesn't match is still accepted (200) and shown to our admin as "needs checking".</p>
+    </section>
+
+    <section id="replies">
+      <h2>5. Replies &amp; retries</h2>
+      <table>
+        <tr><th>Status</th><th>Body</th><th>Meaning</th><th>Retry?</th></tr>
+        <tr><td><span class="pill s2">200</span></td><td><code>{"message":"Received","duplicate":false}</code></td><td>Saved.</td><td>No</td></tr>
+        <tr><td><span class="pill s2">200</span></td><td><code>{"message":"Received","duplicate":true}</code></td><td>This <code>event_id</code> was already received. Nothing changed.</td><td>No</td></tr>
+        <tr><td><span class="pill s4">400</span></td><td><code>{"message":"…"}</code></td><td>Bad data, e.g. invalid IMEI, missing <code>event_id</code>, unsupported event.</td><td>No: fix the data</td></tr>
+        <tr><td><span class="pill s4">401</span></td><td><code>{"message":"Invalid signature"}</code></td><td>Missing, wrong or expired signature.</td><td>No: fix the signing</td></tr>
+        <tr><td><span class="pill s5">5xx</span> / timeout</td><td>—</td><td>Problem on our side.</td><td>Yes</td></tr>
+      </table>
+      <h3>Retry schedule</h3>
+      <p>For network errors, timeouts and 5xx only. Use the same <code>event_id</code>, re-signed with a new <code>t</code>.</p>
+      <table>
+        <tr><th>Attempt</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7 (last)</th></tr>
+        <tr><td>Wait</td><td>now</td><td>1 min</td><td>5 min</td><td>30 min</td><td>2 h</td><td>6 h</td><td>24 h</td></tr>
+      </table>
+    </section>
+
+    <section id="code">
+      <h2>6. Code examples</h2>
+      <div class="tabs" role="tablist" aria-label="Language">
+        <button role="tab" aria-selected="true" aria-controls="lang-node" id="tab-node">Node.js</button>
+        <button role="tab" aria-selected="false" aria-controls="lang-python" id="tab-python">Python</button>
+        <button role="tab" aria-selected="false" aria-controls="lang-php" id="tab-php">PHP</button>
+        <button role="tab" aria-selected="false" aria-controls="lang-curl" id="tab-curl">curl</button>
+      </div>
+      <div class="tab-panel" id="lang-node" role="tabpanel" aria-labelledby="tab-node">
+<pre><code>const crypto = require('crypto');
+
+async function sendActivation(payload, secret) {
+  const body = JSON.stringify(payload);              // serialize once
+  const t = Math.floor(Date.now() / 1000);
+  const v1 = crypto.createHmac('sha256', secret).update(`${t}.${body}`).digest('hex');
+
+  const res = await fetch('https://api.trakwaytechnologies.com/api/webhooks/tracking-platform', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Trakway-Signature': `t=${t},v1=${v1}` },
+    body,                                             // send the same string
+    signal: AbortSignal.timeout(10_000),
+  });
+  return res.status;                                  // 2xx done · 400/401 fix · else retry
+}</code></pre>
+      </div>
+      <div class="tab-panel" id="lang-python" role="tabpanel" aria-labelledby="tab-python" hidden>
+<pre><code>import hashlib, hmac, json, time, requests
+
+def send_activation(payload: dict, secret: str) -&gt; int:
+    body = json.dumps(payload, separators=(",", ":"))        # serialize once
+    t = str(int(time.time()))
+    v1 = hmac.new(secret.encode(), f"{t}.{body}".encode(), hashlib.sha256).hexdigest()
+    res = requests.post(
+        "https://api.trakwaytechnologies.com/api/webhooks/tracking-platform",
+        data=body.encode(),                                    # send the same bytes
+        headers={"Content-Type": "application/json", "X-Trakway-Signature": f"t={t},v1={v1}"},
+        timeout=10,
+    )
+    return res.status_code</code></pre>
+      </div>
+      <div class="tab-panel" id="lang-php" role="tabpanel" aria-labelledby="tab-php" hidden>
+<pre><code>&lt;?php
+function sendActivation(array $payload, string $secret): int {
+    $body = json_encode($payload, JSON_UNESCAPED_SLASHES);   // serialize once
+    $t = (string) time();
+    $v1 = hash_hmac('sha256', $t . '.' . $body, $secret);
+    $ch = curl_init('https://api.trakwaytechnologies.com/api/webhooks/tracking-platform');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,                         // send the same string
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', "X-Trakway-Signature: t=$t,v1=$v1"],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+    ]);
+    curl_exec($ch);
+    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return $status;
+}</code></pre>
+      </div>
+      <div class="tab-panel" id="lang-curl" role="tabpanel" aria-labelledby="tab-curl" hidden>
+<pre><code>SECRET='&lt;shared secret&gt;'
+BODY='{"event_id":"evt_test_1","event":"device.activated","data":{"imei":"357542056928328","order_ref":"ORD-000033"}}'
+T=$(date +%s)
+V1=$(printf '%s.%s' "$T" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.* //')
+
+curl -i -X POST https://api.trakwaytechnologies.com/api/webhooks/tracking-platform \
+  -H 'Content-Type: application/json' \
+  -H "X-Trakway-Signature: t=$T,v1=$V1" \
+  --data-binary "$BODY"</code></pre>
+      </div>
+    </section>
+
+    <section id="test">
+      <h2>7. Test vector</h2>
+      <p>Use this to check your signing code. It uses a <strong>fake secret</strong>; your code should produce exactly this signature.</p>
+      <table>
+        <tr><th>Input</th><th>Value</th></tr>
+        <tr><td>Secret</td><td><code>example_secret_123</code></td></tr>
+        <tr><td><code>t</code></td><td><code>1766656800</code></td></tr>
+      </table>
+      <p>Body (exactly these bytes, one line, no trailing newline):</p>
+      <pre><code>{"event_id":"evt_01HXYZ9K2M","event":"device.activated","occurred_at":"2026-12-25T10:00:00.000Z","data":{"imei":"357542056928328","order_ref":"ORD-000033","user_id":"e266a7ae-d315-46ca-a71e-0d00bd8aa63d","login_account":"tw-5g5vvr5c9j","vehicle_number":"TN38AB1234","activated_at":"2026-12-25T09:59:00.000Z"}}</code></pre>
+      <p>Expected header:</p>
+      <pre><code>X-Trakway-Signature: t=1766656800,v1=2280fa87c13599bf7f591b99e73ed4558ef49997e2befa3ab73549df597eacf8</code></pre>
+      <div class="note">The test vector's <code>t</code> is in the past, so sending it to our endpoint returns 401 (expired). It's only for checking the signature maths.</div>
+    </section>
+
+    <section id="ourcalls">
+      <h2>8. Calls Trakway makes to your API</h2>
+      <p>For reference. All go to your base URL (<code>https://app.trakwaytechnologies.com/api/v1</code>) with <code>Authorization: Bearer &lt;API key&gt;</code>.</p>
+      <table>
+        <tr><th>When</th><th>Call</th><th>Body</th></tr>
+        <tr><td>Customer signs up; password changes</td><td><code>POST /users</code></td><td><code>{login_account, password, phone, user_name, email, role: "operator"}</code>. We save your <code>id</code> from the reply.</td></tr>
+        <tr><td>Order delivered</td><td><code>POST /provision</code></td><td><code>{user: {login_account, user_name, phone}, devices: [{imei, model_code, name, order_ref}], login_link: true}</code></td></tr>
+        <tr><td>Customer clicks "Monitor" on our website</td><td><code>POST /users/{user_id}/login-link</code></td><td><code>{}</code>. We redirect the customer to the returned <code>url</code>.</td></tr>
+        <tr><td>Admin activated a device you asked for</td><td><code>POST /purchases/{imei}/activate</code> <span class="pill rec">To confirm</span></td><td><code>{event_id, order_ref, vehicle_number, activated_on, expires_on, plan_months}</code></td></tr>
+      </table>
+    </section>
+
+    <section id="checklist">
+      <h2>9. Go-live checklist</h2>
+      <ol class="check">
+        <li>Store the shared secret securely (received from Trakway separately).</li>
+        <li>Your signing code reproduces the <a href="#test">test vector</a>.</li>
+        <li>Each event has a unique <code>event_id</code> that stays the same on retries.</li>
+        <li>Retries follow the <a href="#replies">schedule</a>, are re-signed with a new <code>t</code>, and stop on 400/401.</li>
+        <li>Server clocks are in sync (NTP).</li>
+        <li>Send one test event together with Trakway and confirm it appears in Trakway's admin panel.</li>
+      </ol>
+    </section>
+
+    <section id="questions">
+      <h2>10. Open questions for your team</h2>
+      <ol>
+        <li>Can you sign requests as described in section 3?</li>
+        <li>Do you send webhooks from fixed IP addresses? If so, which? We can restrict the endpoint to them.</li>
+        <li>What endpoint and fields should Trakway call to confirm an activation back to you (currently planned: <code>POST /purchases/{imei}/activate</code>)?</li>
+        <li>Will you add more events later (e.g. device deactivated, renewal)?</li>
+      </ol>
+    </section>
+
+    <footer>Trakway Technologies · Tracking platform integration guide · Version 1 · 25 Dec 2026</footer>
+  </main>
+</div>
+<script>
+  // Copy buttons on code blocks.
+  document.querySelectorAll('pre').forEach((pre) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'copy';
+    button.textContent = 'Copy';
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(pre.querySelector('code').innerText);
+        button.textContent = 'Copied';
+      } catch {
+        button.textContent = 'Select & copy';
+      }
+      setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+    });
+    pre.appendChild(button);
+  });
+  // Language tabs.
+  const tabs = document.querySelectorAll('[role="tab"]');
+  tabs.forEach((tab) => tab.addEventListener('click', () => {
+    tabs.forEach((t) => {
+      const selected = t === tab;
+      t.setAttribute('aria-selected', String(selected));
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !selected;
+    });
+  }));
+</script>
+</body>
+</html>

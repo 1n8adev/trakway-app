@@ -83,6 +83,13 @@
   --mat-snack-bar-button-color: #c8e6c9;
 }
 
+/* Activation request from the tracking platform (ActivationNotifier). */
+.toast-info {
+  --mat-snack-bar-container-color: #1e3a8a;
+  --mat-snack-bar-supporting-text-color: #fff;
+  --mat-snack-bar-button-color: #bfdbfe;
+}
+
 .toast-error {
   --mat-snack-bar-container-color: var(--mat-sys-error);
   --mat-snack-bar-supporting-text-color: var(--mat-sys-on-error);

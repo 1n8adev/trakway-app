@@ -27,6 +27,7 @@ const deviceRoutes = require('./device/device.routes');
 const simRoutes = require('./sim/sim.routes');
 const roleRoutes = require('./role/role.routes');
 const adminUserRoutes = require('./admin-user/admin-user.routes');
+const activationRequestRoutes = require('./activation-request/activation-request.routes');
 
 const router = express.Router();
 
@@ -44,6 +45,7 @@ router.use('/attributes', can('attributes', { viewWith: ['products'] }), attribu
 // Order / device POSTs are actions on an existing record (IMEIs, returns, refunds, renewals) = edit.
 router.use('/orders', can('orders', { methods: { POST: 'edit' } }), orderRoutes);
 router.use('/devices', can('devices', { methods: { POST: 'edit' } }), deviceRoutes);
+router.use('/activation-requests', can('devices'), activationRequestRoutes);
 // SIM cards: POST = add SIMs / record recharges (create); the order SIM Info tab needs orders → edit only.
 router.use('/sims', can('sims'), simRoutes);
 router.use('/coupons', can('coupons'), couponRoutes);

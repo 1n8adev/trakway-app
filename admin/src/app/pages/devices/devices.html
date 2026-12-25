@@ -49,6 +49,19 @@
       }
     </select>
 
+    <button
+      type="button"
+      (click)="toggleRequested()"
+      [attr.aria-pressed]="requested"
+      class="flex h-[42px] items-center gap-2 rounded-md border px-3.5 text-[15px] font-medium transition"
+      [class]="requested ? 'border-brand-500 bg-brand-50 text-brand-600' : 'border-gray-300 text-gray-600 hover:bg-gray-50'"
+    >
+      Customer requests
+      @if (activations.pending()) {
+        <span class="min-w-6 rounded-full bg-red-500 px-2 py-0.5 text-center text-[12px] font-semibold text-white">{{ activations.pending() }}</span>
+      }
+    </button>
+
     @if (search.trim()) {
       <button type="button" (click)="clearSearch()" class="h-[42px] px-2 text-[14px] font-medium text-brand-500 hover:underline">Clear search</button>
     }
@@ -56,6 +69,25 @@
       <span class="ml-auto text-[13px] text-gray-400">Expiring soon = {{ s.expiring_days }} days or less left · dates are the customer's plan; SIM recharges are on the SIM Cards page</span>
     }
   </div>
+
+  <!-- Requests whose IMEI is on no current device (shown with the Customer requests filter) -->
+  @if (requested && unmatched().length) {
+    <div class="mx-5 mb-5 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 lg:mx-6" role="region" aria-label="Unmatched activation requests">
+      <p class="text-[14px] font-medium text-amber-900">
+        {{ unmatched().length }} {{ unmatched().length === 1 ? 'request does' : 'requests do' }} not match any device here
+      </p>
+      <ul class="mt-2 space-y-1.5">
+        @for (r of unmatched(); track r.id) {
+          <li class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-amber-900">
+            <span class="font-mono">{{ r.imei }}</span>
+            <span>{{ r.order_ref || 'no order ref' }}</span>
+            <span class="text-amber-700">{{ formatIsoDate(r.received_at.slice(0, 10)) }}</span>
+            <button type="button" (click)="review(r.id, null)" class="font-medium text-brand-600 hover:underline">Review</button>
+          </li>
+        }
+      </ul>
+    </div>
+  }
 
   <!-- Table -->
   <div class="relative overflow-x-auto border-t border-gray-200">
@@ -65,7 +97,7 @@
       </div>
     }
 
-    <table class="w-full min-w-[1040px] text-left">
+    <table class="w-full min-w-[1200px] text-left">
       <thead>
         <tr class="border-b border-gray-200 text-[13px] font-medium tracking-wide text-gray-800 uppercase">
           <th class="py-4 pr-4 pl-5 font-medium lg:pl-6">IMEI</th>
@@ -74,6 +106,7 @@
           <th class="px-4 py-4 font-medium">Activated</th>
           <th class="px-4 py-4 font-medium">Valid till</th>
           <th class="px-4 py-4 font-medium">Status</th>
+          <th class="px-4 py-4 font-medium">Customer request</th>
           <th class="py-4 pr-5 pl-4 text-right font-medium lg:pr-6">Actions</th>
         </tr>
       </thead>
@@ -82,12 +115,12 @@
         @if (loading() && !devices().length) {
           @for (_ of [1, 2, 3, 4, 5]; track $index) {
             <tr class="border-b border-gray-200">
-              <td colspan="7" class="px-6 py-4"><div class="h-3.5 w-full animate-pulse rounded bg-gray-100"></div></td>
+              <td colspan="8" class="px-6 py-4"><div class="h-3.5 w-full animate-pulse rounded bg-gray-100"></div></td>
             </tr>
           }
         } @else if (error()) {
           <tr>
-            <td colspan="7" class="px-6 py-14 text-center">
+            <td colspan="8" class="px-6 py-14 text-center">
               <p class="text-red-600">{{ error() }}</p>
               <button type="button" class="mt-2 font-medium text-brand-500 hover:underline" (click)="load()">Try again</button>
             </td>
@@ -132,6 +165,22 @@
               </td>
               <td class="px-4 py-3.5">
                 <span class="rounded px-2.5 py-1 text-[13px] font-medium whitespace-nowrap" [class]="STATUS_BADGE[d.status]">{{ STATUS_LABEL[d.status] }}</span>
+              </td>
+              <td class="px-4 py-3.5">
+                @if (d.activation_request; as r) {
+                  <button
+                    type="button"
+                    (click)="review(r.id, d)"
+                    class="rounded px-2.5 py-1 text-left text-[13px] font-medium whitespace-nowrap transition"
+                    [class]="r.problems.length ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'bg-sky-50 text-sky-700 hover:bg-sky-100'"
+                    [title]="r.problems.length ? r.problems.join('\n') : 'Review and activate'"
+                  >
+                    {{ r.problems.length ? 'Needs checking' : 'Activation requested' }}{{ r.count > 1 ? ' (' + r.count + ')' : '' }}
+                  </button>
+                  <p class="mt-1 text-[12px] text-gray-500">{{ formatIsoDate(r.received_at.slice(0, 10)) }}{{ r.vehicle_number ? ' · ' + r.vehicle_number : '' }}</p>
+                } @else {
+                  <span class="text-gray-400">—</span>
+                }
               </td>
               <td class="py-3 pr-5 pl-4 lg:pr-6">
                 <div class="flex items-center justify-end gap-1">
@@ -187,8 +236,10 @@
             </tr>
           } @empty {
             <tr>
-              <td colspan="7" class="px-6 py-14 text-center text-gray-500">
-                @if (search.trim()) {
+              <td colspan="8" class="px-6 py-14 text-center text-gray-500">
+                @if (requested && !search.trim()) {
+                  No activation requests waiting.
+                } @else if (search.trim()) {
                   No devices match "{{ search.trim() }}".
                 } @else if (status === 'all') {
                   No IMEIs yet. Add them on an order's detail page.

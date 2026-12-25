@@ -1,8 +1,9 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatMenuModule } from '@angular/material/menu';
 import { AuthService } from '../core/services/auth.service';
 import { PermissionModule } from '../core/models/auth.model';
+import { ActivationNotifier } from '../core/services/activation-notifier.service';
 
 type NavIcon =
   | 'products'
@@ -43,6 +44,9 @@ interface NavSection {
 })
 export class AdminLayout implements OnInit {
   protected readonly auth = inject(AuthService);
+  // Activation requests from the tracking platform: header badge + pop-ups.
+  protected readonly activations = inject(ActivationNotifier);
+  private readonly destroyRef = inject(DestroyRef);
 
   // Sidebar is always visible on lg+; below that it slides in over the page.
   protected readonly sidebarOpen = signal(false);
@@ -134,10 +138,15 @@ export class AdminLayout implements OnInit {
   });
 
   ngOnInit(): void {
-    this.auth.loadProfile().subscribe();
+    // Permissions are known once the profile is loaded; the notifier only runs for admins who can see Devices.
+    this.auth.loadProfile().subscribe({
+      next: () => this.activations.start(this.destroyRef),
+      error: () => this.activations.start(this.destroyRef),
+    });
   }
 
   protected logout(): void {
+    this.activations.stop();
     this.auth.logout();
   }
 }

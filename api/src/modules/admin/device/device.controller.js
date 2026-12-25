@@ -27,6 +27,7 @@ const list = asyncHandler(async (req, res) => {
     search: q.search?.trim() || undefined,
     status: oneOf(q.status, deviceService.STATUSES, 'status'),
     productId: q.product_id ? parseId(q.product_id, 'product') : undefined,
+    requested: q.requested === 'true' || undefined, // ?requested=true: pending activation requests only
   }, pagination, oneOf(q.sort, SORTS, 'sort'));
   response.paginated(res, items, { ...pagination, total });
 });

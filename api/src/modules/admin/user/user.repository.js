@@ -4,7 +4,7 @@ const db = require('../../../config/db');
 
 const COLUMNS = `u.id, u.tracking_login, u.name, u.email, u.phone, u.email_verified_at, (u.email_verified_at IS NOT NULL) AS email_verified,
   u.is_active, u.last_login_at, u.created_at, u.updated_at,
-  u.platform_synced_at, u.platform_sync_needed, u.platform_sync_error, u.platform_sync_attempted_at`;
+  u.platform_user_id, u.platform_synced_at, u.platform_sync_needed, u.platform_sync_error, u.platform_sync_attempted_at`;
 
 // Per-customer order figures (joined as "os"):
 //   orders_count all orders · active_orders placed/confirmed/shipped · total_spent delivered (cash collected)

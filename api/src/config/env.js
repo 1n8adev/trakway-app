@@ -69,6 +69,13 @@ module.exports = {
     role: (process.env.TRACKING_API_ROLE || 'operator').trim(),
     passwordKey: (process.env.TRACKING_PASSWORD_KEY || '').trim(),
     timeoutMs: Number(process.env.TRACKING_API_TIMEOUT_MS) || 15000,
+    // After an admin activates a device that the platform asked for, POST /purchases/{imei}/activate.
+    // Off until the platform confirms that endpoint (TRACKING_CONFIRM_ACTIVATION=true).
+    confirmActivation: (process.env.TRACKING_CONFIRM_ACTIVATION || 'false').toLowerCase() === 'true',
+    // Webhook from the platform (POST /api/webhooks/tracking-platform): HMAC-SHA256 secret shared with it.
+    // _PREVIOUS is also accepted while the secret is being changed. Unset = every webhook call is refused.
+    webhookSecret: (process.env.TRACKING_WEBHOOK_SECRET || '').trim(),
+    webhookSecretPrevious: (process.env.TRACKING_WEBHOOK_SECRET_PREVIOUS || '').trim(),
   },
   // Comma-separated addresses that get a copy of every new order. Empty = no admin email.
   adminOrderEmails: (process.env.ADMIN_ORDER_EMAIL || '').split(',').map((e) => e.trim()).filter(Boolean),

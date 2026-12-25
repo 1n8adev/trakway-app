@@ -28,7 +28,12 @@ const COLUMNS = `d.id, d.imei, ${SIM_COLUMNS}, d.plan_months, d.vehicle_number, 
   d.order_item_id, oi.product_id, oi.product_name, oi.variant_label, oi.image,
   o.user_id AS customer_id, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
   o.ship_name, o.ship_phone, o.ship_city,
-  d.created_at, d.updated_at, ua.name AS updated_by_name`;
+  d.created_at, d.updated_at, ua.name AS updated_by_name,
+  (SELECT json_build_object('id', r.id, 'received_at', r.received_at, 'vehicle_number', r.vehicle_number,
+       'problems', r.problems, 'count', COUNT(*) OVER ())
+     FROM device_activation_requests r WHERE r.order_device_id = d.id AND r.status = 'pending'
+     ORDER BY r.id DESC LIMIT 1) AS activation_request`;
+// activation_request: newest pending request from the tracking platform (Devices page "Customer request" column).
 const FROM = `order_devices d
   JOIN orders o ON o.id = d.order_id
   JOIN order_items oi ON oi.id = d.order_item_id
@@ -38,7 +43,7 @@ const FROM = `order_devices d
 
 // Filters: search (IMEI, SIM / mobile no, vehicle no, order no "ORD-000012", customer / delivery name, phone, email), status, productId.
 // Without a status only current devices are listed; status 'released' lists freed ones.
-function buildFilters({ search, status, productId }) {
+function buildFilters({ search, status, productId, requested }) {
   const conditions = [];
   const params = [];
   const add = (sql, value) => {
@@ -48,6 +53,10 @@ function buildFilters({ search, status, productId }) {
   if (status) add(`${STATUS_SQL} = ?`, status);
   else conditions.push('d.released_at IS NULL');
   if (productId) add('oi.product_id = ?', productId);
+  // Only devices with a pending activation request from the tracking platform.
+  if (requested) {
+    conditions.push("EXISTS (SELECT 1 FROM device_activation_requests r WHERE r.order_device_id = d.id AND r.status = 'pending')");
+  }
   if (search) {
     const orderId = /^ord-?0*(\d+)$/i.exec(search);
     if (orderId) add('d.order_id = ?', Number(orderId[1]));

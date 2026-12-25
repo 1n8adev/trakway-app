@@ -216,6 +216,26 @@
 
         <span class="flex-1"></span>
 
+        @if (auth.can('devices')) {
+          <a
+            routerLink="/devices"
+            [queryParams]="{ requested: 'true' }"
+            class="relative rounded-full p-2 text-gray-600 transition hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none"
+            [attr.aria-label]="activations.pending() ? activations.pending() + ' activation requests waiting' : 'Activation requests'"
+            [title]="activations.pending() ? activations.pending() + ' activation request(s) from the tracking platform' : 'No activation requests waiting'"
+          >
+            <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            @if (activations.pending()) {
+              <span class="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-semibold text-white ring-2 ring-white">
+                {{ activations.pending() > 99 ? '99+' : activations.pending() }}
+              </span>
+            }
+          </a>
+        }
+
         <button
           type="button"
           [matMenuTriggerFor]="userMenu"

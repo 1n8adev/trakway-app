@@ -258,6 +258,24 @@
             <dd class="font-mono text-gray-800">{{ u.tracking_login }}</dd>
           </div>
           <div>
+            <dt class="text-[13px] text-gray-500">Platform user ID</dt>
+            <dd>
+              @if (u.platform_user_id) {
+                <span class="font-mono break-all text-gray-800">{{ u.platform_user_id }}</span>
+                @if (u.platform_sync_needed) {
+                  <span class="ml-1 rounded bg-amber-50 px-2 py-0.5 text-[12px] font-medium text-amber-700">Update pending</span>
+                }
+              } @else if (u.platform_sync_error) {
+                <span class="rounded bg-amber-50 px-2 py-0.5 text-[12px] font-medium text-amber-700">Not on platform yet</span>
+                <span class="mt-1 block text-[12px] break-words text-gray-500">{{ u.platform_sync_error }}</span>
+              } @else if (u.platform_synced_at) {
+                <span class="text-gray-400">Sent, ID not received</span>
+              } @else {
+                <span class="text-gray-400">Not sent yet</span>
+              }
+            </dd>
+          </div>
+          <div>
             <dt class="text-[13px] text-gray-500">Email</dt>
             <dd class="flex flex-wrap items-center gap-2">
               <a [href]="'mailto:' + u.email" class="break-all text-gray-800 hover:text-brand-500">{{ u.email }}</a>

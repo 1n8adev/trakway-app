@@ -9,7 +9,8 @@
     "migrate": "node src/database/migrate.js",
     "seed:admin": "node src/database/seeds/createAdmin.js",
     "mail:check": "node src/database/checkMail.js",
-    "dev:live": "node --env-file=.env.live.local --watch src/server.js"
+    "dev:live": "node --env-file=.env.live.local --watch src/server.js",
+    "webhook:test": "node src/database/sendTestWebhook.js"
   },
   "keywords": [],
   "author": "",

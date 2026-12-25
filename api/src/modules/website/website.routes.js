@@ -8,6 +8,7 @@ const addressRoutes = require('./address/address.routes');
 const cartRoutes = require('./cart/cart.routes');
 const { checkoutRouter, ordersRouter } = require('./order/order.routes');
 const clientLogoRoutes = require('./client-logo/client-logo.routes');
+const monitorRoutes = require('./monitor/monitor.routes');
 
 // Storefront API, mounted at /api. Catalogue, FAQs, bookings and auth are public;
 // addresses, cart, checkout and orders need a logged-in customer (see requireCustomer).
@@ -23,5 +24,6 @@ router.use('/addresses', addressRoutes);
 router.use('/cart', cartRoutes);
 router.use('/checkout', checkoutRouter);
 router.use('/orders', ordersRouter);
+router.use('/monitor', monitorRoutes);
 
 module.exports = router;

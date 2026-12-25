@@ -1,3 +1,5 @@
+import { DeviceActivationRequest } from './activation-request.model';
+
 // GPS devices sold on website orders, one per IMEI. IMEIs are entered on the order detail page;
 // the SIM Info tab puts a SIM from stock into each and sets the customer's plan (months); the Devices page activates and renews them.
 
@@ -47,6 +49,8 @@ export interface Device {
   created_at: string;
   updated_at: string;
   updated_by_name: string | null;
+  // Newest pending activation request from the tracking platform ("Customer request" column), or null.
+  activation_request: DeviceActivationRequest | null;
   // GET /:id only, newest first.
   events?: DeviceEvent[];
   // GET /:id only: the same IMEI on other orders (earlier cancelled / returned sales, or its current order).
@@ -72,6 +76,8 @@ export interface DeviceFilters {
   search?: string;
   status?: DeviceStatus;
   sort?: DeviceSort;
+  // Only devices with a pending activation request from the tracking platform.
+  requested?: boolean;
 }
 
 // Device as listed on the order detail page (GET /orders/:id → items[].devices).

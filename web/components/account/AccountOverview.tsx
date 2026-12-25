@@ -8,6 +8,45 @@ import { formatPrice } from '@/lib/format';
 import { useAuthSession } from '@/components/auth/useAuthSession';
 import { UserInfo } from '@/components/auth/HeaderAccount';
 import { BookServiceIconGlyph, type BookServiceIcon } from '@/components/book-service/icons';
+import { AuthApiError } from '@/lib/auth';
+import { openMonitor } from '@/lib/monitor';
+
+// Opens the tracking platform already logged in (one-time link from our API).
+function MonitorButton() {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleClick() {
+    setPending(true);
+    setError(null);
+    try {
+      await openMonitor(); // opens the platform in a new tab
+    } catch (err) {
+      setError(err instanceof AuthApiError ? err.message : 'Could not open live tracking. Please try again.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={pending}
+        className="inline-flex items-center gap-2 rounded-full bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-wait disabled:opacity-70"
+      >
+        <BookServiceIconGlyph icon="mapPin" className="h-4 w-4" />
+        {pending ? 'Opening…' : 'Monitor'}
+      </button>
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-600">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function Card({
   icon,
@@ -63,6 +102,11 @@ export default function AccountOverview() {
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
+        <Card icon="mapPin" title="Live tracking">
+          <p className="mb-4 text-sm text-gray-500">See where your vehicles are right now on the Trakway tracking platform.</p>
+          <MonitorButton />
+        </Card>
+
         <Card icon="user" title="Profile">
           <UserInfo session={session} />
         </Card>

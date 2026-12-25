@@ -3,6 +3,7 @@ const { checkConnection } = require('../config/db');
 const adminRoutes = require('../modules/admin/admin.routes');
 const websiteRoutes = require('../modules/website/website.routes');
 const paymentRoutes = require('../modules/payment/payment.routes');
+const trackingPlatformWebhook = require('../modules/tracking-platform/tracking-platform.webhook');
 
 const router = express.Router();
 
@@ -17,6 +18,7 @@ router.get('/health', async (req, res) => {
 
 router.use('/admin', adminRoutes);
 router.use('/payments', paymentRoutes);
+router.use('/webhooks/tracking-platform', trackingPlatformWebhook);
 router.use('/', websiteRoutes);
 
 module.exports = router;
